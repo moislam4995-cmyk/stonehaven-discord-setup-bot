@@ -355,15 +355,25 @@ client.on("interactionCreate", async interaction => {
       throw new Error(`There are ${movable.length} movable roles, but the bot's highest role is only at position ${botHighest.position}. Move the bot role higher and try again.`);
     }
 
-    const positions = movable.map((role, index) => ({
-      role: role.id,
-      position: botHighest.position - 1 - index
-    }));
-
-    await guild.roles.setPositions(positions, "Stonehaven role hierarchy arrangement");
+    // Move roles individually so Discord identifies exactly which role, if any,
+    // it refuses to move. Bulk updates can return an unhelpful Missing Permissions.
+    let updated = 0;
+    const failed = [];
+    let targetPosition = botHighest.position - 1;
+    for (const role of movable) {
+      try {
+        await role.setPosition(targetPosition, { reason: "Stonehaven role hierarchy arrangement" });
+        updated++;
+        targetPosition--;
+      } catch (error) {
+        failed.push(`${role.name} (Discord error: ${error.code || error.message || "unknown"})`);
+        console.error(`Could not move role "${role.name}" to position ${targetPosition}:`, error);
+      }
+    }
 
     const skipped = blocked.map(role => role.name);
-    let reply = `Done. Reordered ${movable.length} Stonehaven roles from highest to lowest in one update.`;
+    let reply = `Role ordering finished: moved ${updated} of ${movable.length} editable Stonehaven roles from highest to lowest.`;
+    if (failed.length) reply += `\\n\\nCould not move ${failed.length} role(s): ${failed.join(", ")}.`;
     if (skipped.length) reply += `\\n\\nSkipped ${skipped.length} role(s) the bot cannot edit: ${skipped.join(", ")}.`;
     await interaction.editReply(reply);
   } catch (error) {
