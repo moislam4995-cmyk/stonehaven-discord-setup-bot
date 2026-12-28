@@ -217,15 +217,17 @@ const sessionRosterCommand = new SlashCommandBuilder().setName("stonehaven-sessi
   .addChannelOption(o=>o.setName("channel").setDescription("Session announcement channel").setRequired(true))
   .addStringOption(o=>o.setName("message_id").setDescription("Official session message ID").setRequired(true)).setDefaultMemberPermissions(null);
 
-const sessionSignupCommand = new SlashCommandBuilder().setName("stonehaven-session-signup").setDescription("Join or leave an official session roster")
+const sessionSignupCommand = new SlashCommandBuilder().setName("stonehaven-session-signup").setDescription("Add or remove a member from a session attendee list")
+  .addChannelOption(o=>o.setName("channel").setDescription("Session announcement channel").setRequired(true))
+  .addStringOption(o=>o.setName("message_id").setDescription("Session announcement message ID").setRequired(true))
+  .addUserOption(o=>o.setName("member").setDescription("Member to add or remove").setRequired(true))
+  .addStringOption(o=>o.setName("action").setDescription("Add or remove attendee").setRequired(true).addChoices({name:"Add",value:"Join"},{name:"Remove",value:"Leave"})).setDefaultMemberPermissions(null);
+const sessionStaffCommand = new SlashCommandBuilder().setName("stonehaven-session-staff").setDescription("Assign or remove an assistant or session admin")
   .addChannelOption(o=>o.setName("channel").setDescription("Session announcement channel").setRequired(true))
   .addStringOption(o=>o.setName("message_id").setDescription("Official session message ID").setRequired(true))
-  .addStringOption(o=>o.setName("action").setDescription("Join or leave the session").setRequired(true).addChoices({name:"Join",value:"Join"},{name:"Leave",value:"Leave"})).setDefaultMemberPermissions(null);
-const sessionStaffCommand = new SlashCommandBuilder().setName("stonehaven-session-staff").setDescription("Assign or update session staff")
-  .addChannelOption(o=>o.setName("channel").setDescription("Session announcement channel").setRequired(true))
-  .addStringOption(o=>o.setName("message_id").setDescription("Official session message ID").setRequired(true))
-  .addUserOption(o=>o.setName("assistant").setDescription("Assistant to assign").setRequired(true))
-  .addStringOption(o=>o.setName("action").setDescription("Assign or remove assistant").setRequired(true).addChoices({name:"Assign",value:"Assign"},{name:"Remove",value:"Remove"})).setDefaultMemberPermissions(null);
+  .addUserOption(o=>o.setName("assistant").setDescription("Staff member to assign or remove").setRequired(true))
+  .addStringOption(o=>o.setName("staff_type").setDescription("Choose the session role").setRequired(true).addChoices({name:"Assistant",value:"Assistant"},{name:"Session Admin",value:"Session Admin"}))
+  .addStringOption(o=>o.setName("action").setDescription("Assign or remove").setRequired(true).addChoices({name:"Assign",value:"Assign"},{name:"Remove",value:"Remove"})).setDefaultMemberPermissions(null);
 const channelPermissionsCommand = new SlashCommandBuilder()
   .setName("stonehaven-channel-permissions")
   .setDescription("Configure every category and channel using Stonehaven Discord roles")
@@ -296,7 +298,7 @@ function memberHasDepartment(member, code) {
 function commandAccessError(interaction) {
   const serverKey = serverNames[interaction.guild?.name];
   if (!serverKey) return "This command can only be used in an official Stonehaven server.";
-  if (interaction.commandName === "stonehaven-session-signup") return serverKey === "main" ? null : "Session sign-ups are only available in the Main server.";
+  if (["stonehaven-session-signup","stonehaven-session-attendance"].includes(interaction.commandName)) return serverKey === "main" ? null : "Session management is only available in the Main server.";
 
   // The Discord server owner and the two principals bypass rank and department checks.
   if (interaction.guild?.ownerId === interaction.user.id ||
@@ -463,42 +465,50 @@ client.on("interactionCreate", async interaction => {
       return interaction.editReply("Session scheduled. Message ID: **"+post.id+"**. Announcement: "+post.url);
     }
     if (interaction.commandName === "stonehaven-session-signup") {
-      const channel=interaction.options.getChannel("channel",true), id=interaction.options.getString("message_id",true), action=interaction.options.getString("action",true);
+      const channel=interaction.options.getChannel("channel",true), id=interaction.options.getString("message_id",true), action=interaction.options.getString("action",true), member=interaction.options.getUser("member",true);
       if (!channel.isTextBased?.() || !channel.messages?.fetch) return interaction.editReply("Choose the text channel containing the session post.");
       const post=await channel.messages.fetch(id).catch(()=>null);
       if (!post || post.author.id!==client.user.id || !post.embeds[0]?.footer?.text?.includes("OFFICIAL SESSION")) return interaction.editReply("No Stonehaven official session was found with that message ID.");
       const old=post.embeds[0], fields=(old.fields||[]).map(x=>({name:x.name,value:x.value,inline:x.inline}));
       const status=fields.find(x=>x.name==="Status")?.value;
-      if (status && status!=="Scheduled") return interaction.editReply("Sign-ups are closed because this session is no longer scheduled.");
+      if (status && status!=="Scheduled") return interaction.editReply("This session is closed.");
+      const host=fields.find(x=>x.name==="Host")?.value||"";
+      const isHost=host.includes(interaction.user.id)||host.includes(interaction.user.tag);
+      const isSessionAdmin=fields.some(x=>x.name.startsWith("Session Admin • ")&&x.value.includes(interaction.user.id));
+      if (!isHost && !isSessionAdmin && !memberHasRank(interaction.member,"Commander")) return interaction.editReply("Only this session's host, assigned session admins, or Commander+ may manage attendees.");
       const signupField=fields.find(x=>x.name==="Sign-ups")||{name:"Sign-ups",value:"",inline:false};
-      const ids=[...signupField.value.matchAll(/<@!?(\d+)>/g)].map(m=>m[1]);
+      const ids=[...signupField.value.matchAll(/<@!?(\\d+)>/g)].map(m=>m[1]);
       const capacity=Number(fields.find(x=>x.name==="Capacity")?.value||0);
       if (action==="Join") {
-        if(ids.includes(interaction.user.id)) return interaction.editReply("You're already on this session's sign-up list.");
-        if(capacity && ids.length>=capacity) return interaction.editReply("This session is full. Contact the host about availability.");
-        if(ids.length>=25) return interaction.editReply("The sign-up list is full. Please contact the host.");
-        ids.push(interaction.user.id);
+        if(ids.includes(member.id)) return interaction.editReply(member.tag+" is already on this session's attendee list.");
+        if(capacity && ids.length>=capacity) return interaction.editReply("This session is full.");
+        if(ids.length>=25) return interaction.editReply("The attendee list is full.");
+        ids.push(member.id);
       } else {
-        if(!ids.includes(interaction.user.id)) return interaction.editReply("You're not currently signed up.");
-        ids.splice(ids.indexOf(interaction.user.id),1);
+        if(!ids.includes(member.id)) return interaction.editReply(member.tag+" is not on this session's attendee list.");
+        ids.splice(ids.indexOf(member.id),1);
       }
-      signupField.value=ids.length?ids.map(uid=>"<@"+uid+">").join("\n"):"No sign-ups yet.";
+      signupField.value=ids.length?ids.map(uid=>"<@"+uid+">").join("\\n"):"No attendees yet.";
       if(!fields.some(x=>x.name==="Sign-ups")) fields.push(signupField); else fields[fields.findIndex(x=>x.name==="Sign-ups")]=signupField;
       await post.edit({embeds:[EmbedBuilder.from(old).setFields(fields).setTimestamp()]});
-      return interaction.editReply(action==="Join"?"You've joined the session roster.":"You've left the session roster.");
+      return interaction.editReply(action==="Join"?"Added "+member.tag+" to the session attendee list.":"Removed "+member.tag+" from the session attendee list.");
     }
+
     if (interaction.commandName === "stonehaven-session-staff") {
-      const channel=interaction.options.getChannel("channel",true), id=interaction.options.getString("message_id",true), assistant=interaction.options.getUser("assistant",true), action=interaction.options.getString("action",true);
+      const channel=interaction.options.getChannel("channel",true), id=interaction.options.getString("message_id",true), assistant=interaction.options.getUser("assistant",true), action=interaction.options.getString("action",true), staffType=interaction.options.getString("staff_type",true);
       if (!channel.isTextBased?.() || !channel.messages?.fetch) return interaction.editReply("Choose the text channel containing the session post.");
       const post=await channel.messages.fetch(id).catch(()=>null);
       if (!post || post.author.id!==client.user.id || !post.embeds[0]?.footer?.text?.includes("OFFICIAL SESSION")) return interaction.editReply("No Stonehaven official session was found with that message ID.");
       const old=post.embeds[0], fields=(old.fields||[]).map(x=>({name:x.name,value:x.value,inline:x.inline}));
-      const key="Assistant • "+assistant.id, existing=fields.find(x=>x.name===key);
+      const host=fields.find(x=>x.name==="Host")?.value||"";
+      if (!host.includes(interaction.user.id) && !host.includes(interaction.user.tag) && !memberHasRank(interaction.member,"Commander")) return interaction.editReply("Only the session host or Commander+ may appoint session staff.");
+      const key=staffType+" • "+assistant.id, existing=fields.find(x=>x.name===key);
       if(action==="Assign"&&!existing) fields.push({name:key,value:assistant.toString(),inline:true});
       if(action==="Remove"&&existing) fields.splice(fields.indexOf(existing),1);
       await post.edit({embeds:[EmbedBuilder.from(old).setFields(fields).setTimestamp()]});
-      return interaction.editReply(action==="Assign"?"Assistant assigned.":"Assistant removed if previously assigned.");
+      return interaction.editReply(action==="Assign"?staffType+" assigned.":staffType+" removed if previously assigned.");
     }
+
     if (["stonehaven-session-phase","stonehaven-session-attendance","stonehaven-session-result","stonehaven-session-roster"].includes(interaction.commandName)) {
       const channel=interaction.options.getChannel("channel",true), id=interaction.options.getString("message_id",true);
       if (!channel.isTextBased?.() || !channel.messages?.fetch) return interaction.editReply("Choose the text channel containing the official session post.");
