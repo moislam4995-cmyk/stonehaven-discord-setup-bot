@@ -58,6 +58,23 @@ const adminAccessCommand = new SlashCommandBuilder()
   .setName("stonehaven-admin-access")
   .setDescription("Set private FA and PSA channel permissions in Stonehaven Administration")
   .setDefaultMemberPermissions(null);
+const invitationTypes = [
+  ["combined", "Combined invitation"],
+  ["main", "Main community"],
+  ["administration", "Administration"],
+  ["intelligence", "Intelligence"],
+  ["headquarters", "Department Headquarters"],
+  ["standards", "Staff Standards"],
+  ["partnerships", "Partnerships"]
+];
+const invitationCommand = new SlashCommandBuilder()
+  .setName("stonehaven-send-invitation")
+  .setDescription("Send an official Stonehaven invitation to a member by DM (VCB+)")
+  .addUserOption(o => o.setName("member").setDescription("Member to receive the invitation").setRequired(true))
+  .addStringOption(o => o.setName("type").setDescription("Choose the invitation").setRequired(true)
+    .addChoices(...invitationTypes.map(([value, name]) => ({ name, value }))))
+  .setDefaultMemberPermissions(null);
+
 const channelPermissionsCommand = new SlashCommandBuilder()
   .setName("stonehaven-channel-permissions")
   .setDescription("Configure every category and channel using Stonehaven Discord roles")
@@ -79,7 +96,8 @@ const commandAccess = {
   "stonehaven-setup-channels": { all: "Chairman of the Board" },
   "stonehaven-remove-user-roles": { all: "Chairman of the Board" },
   "stonehaven-admin-access": { admin: "Chairman of the Board" },
-  "stonehaven-channel-permissions": { all: "Chairman of the Board" }
+  "stonehaven-channel-permissions": { all: "Chairman of the Board" },
+  "stonehaven-send-invitation": { all: "Vice Chairman of the Board" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -150,7 +168,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), channelPermissionsCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), channelPermissionsCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -194,7 +212,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -207,6 +225,183 @@ client.on("interactionCreate", async interaction => {
 
   await interaction.deferReply({ ephemeral: true });
   try {
+    if (interaction.commandName === "stonehaven-send-invitation") {
+      const target = interaction.options.getUser("member", true);
+      const type = interaction.options.getString("type", true);
+      const invitations = {
+        combined: `# 🏛️ STONEHAVEN CORRECTIONAL FACILITY
+## **OFFICIAL LEADERSHIP INVITATION**
+
+**A NEW ERA OF LEADERSHIP BEGINS.**
+
+Stonehaven Correctional Facility welcomes dedicated, professional and ambitious individuals to join our growing organisation.
+
+### **⚜️ WHAT WE LOOK FOR**
+- **Leadership:** The ability to guide and support others.
+- **Professionalism:** Maintaining high standards.
+- **Integrity:** Acting honestly and responsibly.
+- **Commitment:** Contributing to our organisation.
+
+### **🏢 OUR FIVE OFFICIAL SERVERS**
+**1. Main Community**
+[**JOIN MAIN SERVER**](https://discord.gg/tzextqXRpS)
+
+**2. Administration — FA & PSA**
+[**JOIN ADMINISTRATION**](https://discord.gg/TsNjccFvjk)
+
+**3. Intelligence & Investigations**
+[**JOIN INTELLIGENCE**](https://discord.gg/rFe6KJPAq3)
+
+**4. Department Headquarters**
+[**JOIN HEADQUARTERS**](https://discord.gg/EWbuNkEuHa)
+
+**5. Staff Standards Department**
+[**JOIN STAFF STANDARDS**](https://discord.gg/5jTx9TEEVz)
+
+### **⚜️ YOUR OPPORTUNITY**
+> Become part of an organisation built on discipline, professionalism, integrity and leadership. Help shape the future of Stonehaven.
+
+**EXCELLENCE • INTEGRITY • DISCIPLINE • LEADERSHIP**
+
+**STONEHAVEN CORRECTIONAL FACILITY**`,
+        main: `# 🏛️ STONEHAVEN CORRECTIONAL FACILITY
+## **OFFICIAL COMMUNITY SERVER**
+
+**WELCOME TO STONEHAVEN!**
+
+Join our growing correctional roleplay community.
+
+### **WHAT TO EXPECT**
+- **Community:** Meet other members.
+- **Announcements:** Stay up to date.
+- **Roleplay:** Participate in facility activities.
+- **Opportunities:** Explore future staff positions.
+
+### **JOIN OUR COMMUNITY**
+[**CLICK HERE TO JOIN STONEHAVEN**](https://discord.gg/tzextqXRpS)
+
+**YOUR JOURNEY STARTS HERE.**
+**EXCELLENCE • INTEGRITY • DISCIPLINE**`,
+        administration: `# ⚜️ STONEHAVEN ADMINISTRATION
+## **OFFICIAL ADMINISTRATION RECRUITMENT**
+
+**HELP LEAD. SUPPORT. DEVELOP.**
+
+Stonehaven Administration oversees important internal operations and personnel matters.
+
+### **OUR DEPARTMENTS**
+**Facility Administration (FA)**
+Administrative operations and organisational oversight.
+
+**Personnel Support Agency (PSA)**
+Personnel support and internal staffing matters.
+
+### **OUR EXPECTATIONS**
+- Professionalism.
+- Organisation.
+- Confidentiality.
+- Accountability.
+- Dedication.
+
+### **JOIN ADMINISTRATION**
+[**CLICK HERE TO JOIN**](https://discord.gg/TsNjccFvjk)
+
+**PROFESSIONALISM • ORGANISATION • ACCOUNTABILITY**`,
+        intelligence: `# 🔎 STONEHAVEN INTELLIGENCE
+## **INTELLIGENCE & INVESTIGATIONS**
+
+**INFORMATION. INTEGRITY. INVESTIGATION.**
+
+The Intelligence & Investigations Department (I&I) supports organisational security, investigations and internal intelligence operations.
+
+### **WHAT WE LOOK FOR**
+- Discretion and confidentiality.
+- Strong judgement.
+- Attention to detail.
+- Professional conduct.
+- Integrity and impartiality.
+
+### **JOIN INTELLIGENCE**
+[**CLICK HERE TO JOIN**](https://discord.gg/rFe6KJPAq3)
+
+**DISCRETION • INTEGRITY • INTELLIGENCE**`,
+        headquarters: `# 🏢 STONEHAVEN DEPARTMENT HEADQUARTERS
+## **OFFICIAL DEPARTMENT OPERATIONS**
+
+**COORDINATE. LEAD. INNOVATE.**
+
+Department Headquarters brings together key departments responsible for coordinating and developing Stonehaven.
+
+### **OUR DEPARTMENTS**
+**Community Relations (CR)**
+Community engagement and relationships.
+
+**Events & Activities Team (EAT)**
+Events and community activities.
+
+**Facility Command (FC)**
+Facility leadership and operational coordination.
+
+**Communications & Media (C&M)**
+Communications, media and publicity.
+
+### **JOIN HEADQUARTERS**
+[**CLICK HERE TO JOIN**](https://discord.gg/EWbuNkEuHa)
+
+**COORDINATION • DEVELOPMENT • LEADERSHIP**`,
+        standards: `# ⚖️ STONEHAVEN STAFF STANDARDS
+## **STAFF STANDARDS DEPARTMENT**
+
+**UPHOLD THE STANDARD. PROTECT THE INTEGRITY.**
+
+The Staff Standards Department (SSD) promotes professional conduct, accountability and organisational standards throughout Stonehaven.
+
+### **OUR EXPECTATIONS**
+- Impartiality and fairness.
+- Professionalism.
+- Confidentiality.
+- Integrity.
+- Attention to detail.
+
+### **JOIN STAFF STANDARDS**
+[**CLICK HERE TO JOIN**](https://discord.gg/5jTx9TEEVz)
+
+**INTEGRITY • ACCOUNTABILITY • STANDARDS**`,
+        partnerships: `# 🤝 STONEHAVEN CORRECTIONAL FACILITY
+## **OFFICIAL PARTNERSHIP INVITATION**
+
+**LET'S BUILD SOMETHING GREAT TOGETHER.**
+
+Stonehaven Correctional Facility welcomes partnership enquiries from established Roblox communities, organisations and Discord servers.
+
+### **WHAT WE VALUE**
+- Active and established communities.
+- Mutual respect.
+- Professional communication.
+- Fair cooperation.
+- Long-term collaboration.
+
+### **WHY PARTNER WITH STONEHAVEN?**
+> Build connections, support one another and create opportunities for both communities to grow.
+
+### **INTERESTED IN PARTNERING?**
+Join our official Main Server and contact our team to discuss a potential partnership.
+
+[**JOIN STONEHAVEN MAIN SERVER**](https://discord.gg/tzextqXRpS)
+
+**PARTNERSHIP • COOPERATION • COMMUNITY • GROWTH**`
+      };
+      const message = invitations[type];
+      if (!message) throw new Error("Unknown invitation type.");
+      try {
+        await target.send({ content: message, allowedMentions: { parse: [] } });
+        return interaction.editReply(`Successfully sent the **${invitationTypes.find(([value]) => value === type)?.[1]}** invitation to **${target.tag}** by DM.`);
+      } catch (error) {
+        if (error.code === 50007) return interaction.editReply(`I couldn't DM **${target.tag}** because their direct messages are closed or they do not accept messages from this server.`);
+        throw error;
+      }
+    }
+
     if (interaction.commandName === "stonehaven-founder-reset-server") {
       if (!interaction.options.getBoolean("confirm", true)) return interaction.editReply("Cancelled. No channels or roles were deleted.");
       const guild = interaction.guild;
