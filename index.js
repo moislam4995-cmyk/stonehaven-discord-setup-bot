@@ -113,7 +113,7 @@ const staffReportCommand = new SlashCommandBuilder()
   .addStringOption(o => o.setName("department").setDescription("Relevant department").setRequired(false))
   .setDefaultMemberPermissions(null);
 const applicationCommand = new SlashCommandBuilder()
-  .setName("stonehaven-department-application")
+  .setName("stonehaven-dept-application")
   .setDescription("Publish a structured department application")
   .addChannelOption(o => o.setName("channel").setDescription("Application review channel").setRequired(true))
   .addUserOption(o => o.setName("applicant").setDescription("Applicant").setRequired(true))
@@ -192,7 +192,7 @@ const commandAccess = {
   "stonehaven-announce": { all: "Vice Chairman of the Board" },
   "stonehaven-event": { all: "Vice Chairman of the Board" },
   "stonehaven-staff-report": { all: "Vice Chairman of the Board" },
-  "stonehaven-department-application": { all: "Vice Chairman of the Board" },
+  "stonehaven-dept-application": { all: "Vice Chairman of the Board" },
   "stonehaven-partnership": { all: "Vice Chairman of the Board" },
   "investigation-case-create": { all: "Vice Chairman of the Board" },
   "stonehaven-log-entry": { all: "Vice Chairman of the Board" }
@@ -332,7 +332,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-department-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -523,7 +523,7 @@ Join our official Main Server and contact our team to discuss a potential partne
     }
 
 
-    const formCommands = ["stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-department-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"];
+    const formCommands = ["stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"];
     if (formCommands.includes(interaction.commandName)) {
       const channel = interaction.options.getChannel("channel", true);
       if (!channel.isTextBased?.() || typeof channel.send !== "function") {
@@ -568,7 +568,7 @@ Join our official Main Server and contact our team to discuss a potential partne
         embed.setTitle("🛡️ Staff Incident Report")
           .setDescription(interaction.options.getString("incident", true).slice(0, 4000))
           .addFields(field("Subject", subject), field("Reported by", interaction.user), field("Department", interaction.options.getString("department") || "Not specified"), field("Evidence", interaction.options.getString("evidence") || "No evidence attached"), field("Status", "Pending review"));
-      } else if (interaction.commandName === "stonehaven-department-application") {
+      } else if (interaction.commandName === "stonehaven-dept-application") {
         const applicant = interaction.options.getUser("applicant", true);
         embed.setTitle("📋 Department Application")
           .addFields(field("Applicant", applicant), field("Department", interaction.options.getString("department", true)), field("Motivation", interaction.options.getString("motivation", true)), field("Experience", interaction.options.getString("experience", true)), field("Skills", interaction.options.getString("skills", true)), field("Scenario response", interaction.options.getString("scenario") || "Not provided"), field("Review status", "Pending"));
