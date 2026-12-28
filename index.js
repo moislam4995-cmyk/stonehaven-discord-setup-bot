@@ -515,6 +515,12 @@ client.on("interactionCreate", async interaction => {
       const post=await channel.messages.fetch(id).catch(()=>null);
       if (!post || post.author.id!==client.user.id || !post.embeds[0]?.footer?.text?.includes("OFFICIAL SESSION")) return interaction.editReply("No Stonehaven official session was found with that message ID.");
       const old=post.embeds[0], fields=(old.fields||[]).map(x=>({name:x.name,value:x.value,inline:x.inline}));
+      if (interaction.commandName==="stonehaven-session-attendance") {
+        const host=fields.find(x=>x.name==="Host")?.value||"";
+        const isHost=host.includes(interaction.user.id)||host.includes(interaction.user.tag);
+        const isSessionAdmin=fields.some(x=>x.name.startsWith("Session Admin • ")&&x.value.includes(interaction.user.id));
+        if (!isHost && !isSessionAdmin && !memberHasRank(interaction.member,"Commander")) return interaction.editReply("Only this session's host, assigned session admins, or Commander+ may manage attendance.");
+      }
       const put=(name,value)=>{const x=fields.find(y=>y.name===name);if(x)x.value=value;else fields.push({name,value,inline:false});};
       if (interaction.commandName==="stonehaven-session-phase") {
         const phase=interaction.options.getString("phase",true), notes=interaction.options.getString("notes");
