@@ -35,6 +35,17 @@ const displayCommand = new SlashCommandBuilder()
   .setName("stonehaven-display-main-roles")
   .setDescription("Show Stonehaven main-server roles separately in the member list")
   .setDefaultMemberPermissions(null);
+const founderResetCommand = new SlashCommandBuilder()
+  .setName("stonehaven-founder-reset-server")
+  .setDescription("Founder-only: delete all channels and all manageable non-managed roles")
+  .addBooleanOption(o => o.setName("confirm").setDescription("Confirm permanent deletion of channels and roles").setRequired(true))
+  .setDefaultMemberPermissions(null);
+const removeUserRolesCommand = new SlashCommandBuilder()
+  .setName("stonehaven-remove-user-roles")
+  .setDescription("Remove all manageable roles from a selected member")
+  .addUserOption(o => o.setName("member").setDescription("Member whose roles should be removed").setRequired(true))
+  .addBooleanOption(o => o.setName("confirm").setDescription("Confirm removal of all removable roles from this member").setRequired(true))
+  .setDefaultMemberPermissions(null);
 const channelCommand = new SlashCommandBuilder()
   .setName("stonehaven-setup-channels")
   .setDescription("DELETE all existing channels, then create the selected Stonehaven layout")
@@ -54,7 +65,8 @@ const commandAccess = {
   "stonehaven-setup-roles": { all: "Chairman of the Board" },
   "stonehaven-set-rank": { all: "Deputy Facility Director" },
   "stonehaven-display-main-roles": { main: "Chairman of the Board" },
-  "stonehaven-setup-channels": { all: "Chairman of the Board" }
+  "stonehaven-setup-channels": { all: "Chairman of the Board" },
+  "stonehaven-remove-user-roles": { all: "Chairman of the Board" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -124,7 +136,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -135,12 +147,62 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels"].includes(interaction.commandName)) return;
-  const accessError = commandAccessError(interaction);
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles"].includes(interaction.commandName)) return;
+  if (interaction.commandName === "stonehaven-founder-reset-server") {
+    const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
+    if (!isFounder) return interaction.reply({ content: "This command is restricted to **Founder & Principal** only. Co-Founder & Principal cannot use it.", ephemeral: true });
+  } else {
+    const accessError = commandAccessError(interaction);
+    if (accessError) return interaction.reply({ content: accessError, ephemeral: true });
+  }
+
+  if (false) { const accessError = commandAccessError(interaction); if (accessError) return interaction.reply({ content: accessError, ephemeral: true }); }
+
   if (accessError) return interaction.reply({ content: accessError, ephemeral: true });
 
   await interaction.deferReply({ ephemeral: true });
   try {
+    if (interaction.commandName === "stonehaven-founder-reset-server") {
+      if (!interaction.options.getBoolean("confirm", true)) return interaction.editReply("Cancelled. No channels or roles were deleted.");
+      const guild = interaction.guild;
+      const allChannels = await guild.channels.fetch();
+      const channelList = [...allChannels.values()].filter(Boolean).sort((a, b) => Number(a.type === 4) - Number(b.type === 4));
+      let channelsDeleted = 0;
+      let channelsFailed = 0;
+      for (const channel of channelList) {
+        try { await channel.delete("Founder-only Stonehaven server reset"); channelsDeleted++; }
+        catch (error) { channelsFailed++; console.error("Channel deletion failed:", channel.name, error); }
+      }
+
+      await guild.roles.fetch();
+      const rolesToDelete = guild.roles.cache.filter(role =>
+        role.id !== guild.id && !role.managed && role.editable
+      );
+      let rolesDeleted = 0;
+      let rolesFailed = 0;
+      for (const role of rolesToDelete.values()) {
+        try { await role.delete("Founder-only Stonehaven server reset"); rolesDeleted++; }
+        catch (error) { rolesFailed++; console.error("Role deletion failed:", role.name, error); }
+      }
+      return interaction.editReply(
+        `Founder reset finished in **${guild.name}**. Deleted ${channelsDeleted} channels/categories and ${rolesDeleted} roles. ` +
+        `Skipped/failed: ${channelsFailed} channels and ${rolesFailed} roles. Discord's @everyone role and managed/integration roles cannot be deleted; roles above the bot are not manageable.`
+      );
+    }
+
+    if (interaction.commandName === "stonehaven-remove-user-roles") {
+      if (!interaction.options.getBoolean("confirm", true)) return interaction.editReply("Cancelled. No roles were removed.");
+      const target = await interaction.guild.members.fetch(interaction.options.getUser("member", true).id);
+      if (!target.manageable) throw new Error("I cannot manage this member. Move the bot's highest role above the member's highest role.");
+      const removable = target.roles.cache.filter(role =>
+        role.id !== interaction.guild.id && !role.managed && role.editable
+      );
+      if (!removable.size) return interaction.editReply(`No removable roles were found on ${target.user.tag}. @everyone and managed roles are not removable by the bot.`);
+      const roleNames = removable.map(role => role.name);
+      await target.roles.remove([...removable.keys()], `All removable roles removed by ${interaction.user.tag}`);
+      return interaction.editReply(`Removed **${removable.size}** role(s) from **${target.user.tag}**: ${roleNames.join(", ")}. @everyone and managed/integration roles were left untouched.`);
+    }
+
     if (interaction.commandName === "stonehaven-set-rank") {
       const target = interaction.options.getMember("member");
       const rankName = interaction.options.getString("rank", true);
