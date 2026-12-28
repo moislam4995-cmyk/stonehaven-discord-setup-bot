@@ -67,15 +67,40 @@ function memberHasRank(member, minimumRank) {
   });
 }
 
+function departmentForCommand(commandName) {
+  if (/^(investigation-|intelligence-|evidence-|case-assign|case-review|restricted-record)/.test(commandName)) return { code: "I&I", server: "intelligence" };
+  if (/^(conduct-|standards-|compliance-|audit-|access-record|recommendation-)/.test(commandName)) return { code: "SSD", server: "standards" };
+  return null;
+}
+
+function memberHasDepartment(member, code) {
+  return member.roles.cache.some(role =>
+    role.name.startsWith(`${code} `) &&
+    /(Director|Co-Director|Deputy Director|Assistant Director|Department Executive|Senior Department Staff|Department Staff|Junior Department Staff|Department Trainee|Department Member|Officer|Investigator|Analyst|Evidence|Case|Reviewer|Auditor|Support|Trainer|Assessor|Custodian|Coordinator|Liaison|Team)$/.test(role.name)
+  );
+}
+
 function commandAccessError(interaction) {
   const serverKey = serverNames[interaction.guild?.name];
   if (!serverKey) return "This command can only be used in an official Stonehaven server.";
+
+  // The two principals are global owners and bypass rank and department checks.
+  if (ownerRanks.some(name => interaction.member.roles.cache.some(role => role.name === name))) return null;
+
+  const department = departmentForCommand(interaction.commandName);
+  if (department) {
+    if (serverKey !== department.server) return `This command is only available in Stonehaven ${department.server === "intelligence" ? "Intelligence" : "Staff Standards"}.`;
+    if (!memberHasDepartment(interaction.member, department.code)) {
+      return `You must be appointed to **${department.code}** to use this command. Holding a Roblox group rank alone does not grant department access.`;
+    }
+  }
+
   const policy = commandAccess[interaction.commandName];
   if (!policy) return "This command has no access policy configured yet.";
   const minimumRank = policy[serverKey] || policy.all;
   if (!minimumRank) return "This command is not enabled in this Stonehaven server.";
   if (!memberHasRank(interaction.member, minimumRank)) {
-    return `You need **${minimumRank}+** to use this command here. Founder & Principal and Co-Founder & Principal have access to every command.`;
+    return `You need **${minimumRank}+** to use this command here.`;
   }
   return null;
 }
