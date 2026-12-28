@@ -50,29 +50,49 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles)) {
     return interaction.reply({ content: "You need Manage Roles.", ephemeral: true });
   }
+
   await interaction.deferReply({ ephemeral: true });
   try {
     const key = interaction.options.getString("server", true);
-    const member = await interaction.guild.members.fetchMe();
-    const botPosition = member.roles.highest.position;
+    const guild = interaction.guild;
+    const me = await guild.members.fetchMe();
+    const botHighest = me.roles.highest;
+
     const ordered = getOrder(key)
-      .map(name => interaction.guild.roles.cache.find(role => role.name === name))
+      .map(name => guild.roles.cache.find(role => role.name === name))
       .filter(Boolean);
 
-    if (!ordered.length) throw new Error("No Stonehaven roles found. Run the setup command first.");
-    if (botPosition <= Math.max(...ordered.map(role => role.position))) {
-      throw new Error("Move the bot's own role above the Stonehaven roles in Server Settings → Roles, then try again.");
+    if (!ordered.length) throw new Error("No Stonehaven roles found. Check that you selected the correct server.");
+
+    const blocked = ordered.filter(role => !role.editable);
+    const movable = ordered.filter(role => role.editable);
+
+    if (!movable.length) {
+      throw new Error(`The bot cannot edit any of the ${ordered.length} matching roles. Its highest role is "${botHighest.name}" (position ${botHighest.position}). Move the bot role above the Stonehaven roles and check Manage Roles.`);
     }
 
-    const updates = ordered.map((role, index) => ({
-      role: role.id,
-      position: Math.max(1, botPosition - 1 - index)
-    }));
-    await interaction.guild.roles.setPositions(updates);
-    await interaction.editReply(`Done. Reordered ${ordered.length} roles. Founder & Principal is at the top of the Roblox rank hierarchy, followed by Co-Founder & Principal and the remaining ranks.`);
+    // Move from the lowest-priority role upwards. Each role is placed below
+    // the bot's hierarchy, and earlier placements are not disturbed.
+    let position = 1;
+    const moved = [];
+    for (const role of [...movable].reverse()) {
+      try {
+        await role.setPosition(position, { reason: "Stonehaven role hierarchy arrangement" });
+        moved.push(role.name);
+        position += 1;
+      } catch (error) {
+        const detail = error?.message || String(error);
+        throw new Error(`Discord refused to move "${role.name}" (role position ${role.position}; bot highest role "${botHighest.name}" at ${botHighest.position}). ${detail}`);
+      }
+    }
+
+    const skipped = blocked.map(role => role.name);
+    let reply = `Done. Reordered ${moved.length} editable Stonehaven roles from highest to lowest.`;
+    if (skipped.length) reply += `\\n\\nSkipped ${skipped.length} role(s) the bot cannot edit: ${skipped.join(", ")}.`;
+    await interaction.editReply(reply);
   } catch (error) {
     console.error(error);
-    await interaction.editReply(`Role ordering stopped: ${String(error.message || error).slice(0, 1200)}`);
+    await interaction.editReply(`Role ordering stopped: ${String(error.message || error).slice(0, 1600)}`);
   }
 });
 
