@@ -156,9 +156,6 @@ client.on("interactionCreate", async interaction => {
     if (accessError) return interaction.reply({ content: accessError, ephemeral: true });
   }
 
-  if (false) { const accessError = commandAccessError(interaction); if (accessError) return interaction.reply({ content: accessError, ephemeral: true }); }
-
-  if (accessError) return interaction.reply({ content: accessError, ephemeral: true });
 
   await interaction.deferReply({ ephemeral: true });
   try {
