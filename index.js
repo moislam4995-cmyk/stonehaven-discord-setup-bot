@@ -143,6 +143,28 @@ const investigationCommand = new SlashCommandBuilder()
   .addStringOption(o => o.setName("evidence").setDescription("Evidence links or references").setRequired(false))
   .setDefaultMemberPermissions(null);
 
+const logEntryCommand = new SlashCommandBuilder()
+  .setName("stonehaven-log-entry")
+  .setDescription("Create a formatted official activity, moderation, session or decision log")
+  .addChannelOption(o => o.setName("channel").setDescription("Private or designated log channel").setRequired(true))
+  .addStringOption(o => o.setName("category").setDescription("Type of record").setRequired(true)
+    .addChoices(
+      { name: "Activity", value: "Activity" },
+      { name: "Moderation", value: "Moderation" },
+      { name: "Session / Training", value: "Session / Training" },
+      { name: "Shift", value: "Shift" },
+      { name: "Staffing / Personnel", value: "Staffing / Personnel" },
+      { name: "Decision / Approval", value: "Decision / Approval" },
+      { name: "Audit / System", value: "Audit / System" },
+      { name: "Other", value: "Other" }
+    ))
+  .addStringOption(o => o.setName("title").setDescription("Short record title").setRequired(true))
+  .addStringOption(o => o.setName("details").setDescription("Factual details of the record").setRequired(true))
+  .addUserOption(o => o.setName("member").setDescription("Member involved (optional)").setRequired(false))
+  .addStringOption(o => o.setName("reference").setDescription("Case, session or ticket reference (optional)").setRequired(false))
+  .addStringOption(o => o.setName("evidence").setDescription("Evidence link or supporting reference (optional)").setRequired(false))
+  .setDefaultMemberPermissions(null);
+
 const channelPermissionsCommand = new SlashCommandBuilder()
   .setName("stonehaven-channel-permissions")
   .setDescription("Configure every category and channel using Stonehaven Discord roles")
@@ -172,7 +194,8 @@ const commandAccess = {
   "stonehaven-staff-report": { all: "Vice Chairman of the Board" },
   "stonehaven-department-application": { all: "Vice Chairman of the Board" },
   "stonehaven-partnership": { all: "Vice Chairman of the Board" },
-  "investigation-case-create": { all: "Vice Chairman of the Board" }
+  "investigation-case-create": { all: "Vice Chairman of the Board" },
+  "stonehaven-log-entry": { all: "Vice Chairman of the Board" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -243,7 +266,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -255,10 +278,12 @@ client.on("guildMemberAdd", async member => {
     const welcomeChannel = member.guild.channels.cache.find(
       channel => channel.name === "welcome" && channel.isTextBased()
     );
-    if (!welcomeChannel) {
-      console.warn(`Welcome channel not found in ${member.guild.name}; no welcome message sent.`);
-      return;
-    }
+    const rulesChannel = member.guild.channels.cache.find(
+      channel => channel.name === "server-rules" && channel.isTextBased()
+    );
+    const howToJoinChannel = member.guild.channels.cache.find(
+      channel => channel.name === "how-to-join" && channel.isTextBased()
+    );
 
     const embed = new EmbedBuilder()
       .setColor(0xC9A45C)
@@ -274,7 +299,27 @@ Roblox account verification will be available through RoWifi once our Roblox com
       .setFooter({ text: "Stonehaven Correctional Facility • Official Community" })
       .setTimestamp();
 
-    await welcomeChannel.send({ embeds: [embed] });
+    if (welcomeChannel) {
+      await welcomeChannel.send({ embeds: [embed], allowedMentions: { users: [member.id] } });
+    } else {
+      console.warn(`Welcome channel not found in ${member.guild.name}; public welcome skipped.`);
+    }
+
+    const dmEmbed = new EmbedBuilder()
+      .setColor(0xC9A45C)
+      .setTitle("Welcome to Stonehaven!")
+      .setDescription(
+        `Hello ${member.user.username}, and welcome to **Stonehaven Correctional Facility**! We're pleased to have you with us.\n\n**Start here:**\n${rulesChannel ? `📜 Read the rules: ${rulesChannel.toString()}` : "📜 Please read the server rules."}\n${howToJoinChannel ? `🚪 How to get involved: ${howToJoinChannel.toString()}` : "🚪 Visit the how-to-join information channel."}\n\nPlease be respectful, follow staff instructions and keep all activity within the server rules. If you need help, contact a member of staff.\n\n**Welcome aboard.**`
+      )
+      .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
+      .setFooter({ text: "Stonehaven Correctional Facility • Official Community" })
+      .setTimestamp();
+
+    try {
+      await member.send({ embeds: [dmEmbed], allowedMentions: { parse: [] } });
+    } catch (dmError) {
+      console.warn(`Could not DM new member ${member.user.tag}; their DMs may be closed:`, dmError.code || dmError.message);
+    }
   } catch (error) {
     console.error(`Failed to welcome ${member.user.tag} in ${member.guild.name}:`, error);
   }
@@ -287,7 +332,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-department-application", "stonehaven-partnership", "investigation-case-create"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-department-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -478,7 +523,7 @@ Join our official Main Server and contact our team to discuss a potential partne
     }
 
 
-    const formCommands = ["stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-department-application", "stonehaven-partnership", "investigation-case-create"];
+    const formCommands = ["stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-department-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"];
     if (formCommands.includes(interaction.commandName)) {
       const channel = interaction.options.getChannel("channel", true);
       if (!channel.isTextBased?.() || typeof channel.send !== "function") {
@@ -488,7 +533,19 @@ Join our official Main Server and contact our team to discuss a potential partne
       const embed = new EmbedBuilder().setColor(0xC9A45C).setTimestamp().setFooter({ text: "STONEHAVEN • OFFICIAL RECORD" });
       let messageContent = "";
       const role = ["stonehaven-announce", "stonehaven-event"].includes(interaction.commandName) ? interaction.options.getRole("audience") : null;
-      if (interaction.commandName === "stonehaven-announce") {
+      if (interaction.commandName === "stonehaven-log-entry") {
+        const subject = interaction.options.getUser("member");
+        embed.setTitle("🗂️ " + interaction.options.getString("title", true).slice(0, 240))
+          .setDescription(interaction.options.getString("details", true).slice(0, 4000))
+          .addFields(
+            field("Record type", interaction.options.getString("category", true)),
+            field("Recorded by", interaction.user),
+            field("Member involved", subject || "Not specified"),
+            field("Reference", interaction.options.getString("reference") || "Not provided"),
+            field("Evidence", interaction.options.getString("evidence") || "Not provided"),
+            field("Recorded at", new Date().toISOString())
+          );
+      } else if (interaction.commandName === "stonehaven-announce") {
         const title = interaction.options.getString("title", true);
         const details = interaction.options.getString("details", true);
         embed.setTitle("📢 " + title.slice(0, 240)).setDescription(details.slice(0, 4000))
