@@ -18,32 +18,67 @@ const command = new SlashCommandBuilder()
   .setDescription("Arrange Stonehaven roles from highest to lowest")
   .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
+  .setDefaultMemberPermissions(null);
 const roleSetupCommand = new SlashCommandBuilder()
   .setName("stonehaven-setup-roles")
   .setDescription("Create any missing Stonehaven roles in this server")
   .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
+  .setDefaultMemberPermissions(null);
 const setRankCommand = new SlashCommandBuilder()
   .setName("stonehaven-set-rank")
   .setDescription("Assign a Stonehaven group-rank role to a member")
   .addUserOption(o => o.setName("member").setDescription("Member to update").setRequired(true))
   .addStringOption(o => o.setName("rank").setDescription("Choose the member's group rank").setRequired(true).setAutocomplete(true))
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
+  .setDefaultMemberPermissions(null);
 const displayCommand = new SlashCommandBuilder()
   .setName("stonehaven-display-main-roles")
   .setDescription("Show Stonehaven main-server roles separately in the member list")
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
+  .setDefaultMemberPermissions(null);
 const channelCommand = new SlashCommandBuilder()
   .setName("stonehaven-setup-channels")
   .setDescription("DELETE all existing channels, then create the selected Stonehaven layout")
   .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
   .addBooleanOption(o => o.setName("confirm_delete_all").setDescription("Confirm permanent deletion of every channel in this server").setRequired(true))
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels);
+  .setDefaultMemberPermissions(null);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+const ownerRanks = ["Co-Founder & Principal", "Founder & Principal"];
+const serverNames = Object.fromEntries(choices.map(([key, name]) => [name, key]));
+
+// Central command access policy. Rank positions use the ranks array (lowest to highest).
+const commandAccess = {
+  "stonehaven-order-roles": { all: "Chairman of the Board" },
+  "stonehaven-setup-roles": { all: "Chairman of the Board" },
+  "stonehaven-set-rank": { all: "Deputy Facility Director" },
+  "stonehaven-display-main-roles": { main: "Chairman of the Board" },
+  "stonehaven-setup-channels": { all: "Chairman of the Board" }
+};
+
+function memberHasRank(member, minimumRank) {
+  if (ownerRanks.some(name => member.roles.cache.some(role => role.name === name))) return true;
+  const minimumIndex = ranks.indexOf(minimumRank);
+  if (minimumIndex < 0) return false;
+  return member.roles.cache.some(role => {
+    const index = ranks.indexOf(role.name);
+    return index >= minimumIndex;
+  });
+}
+
+function commandAccessError(interaction) {
+  const serverKey = serverNames[interaction.guild?.name];
+  if (!serverKey) return "This command can only be used in an official Stonehaven server.";
+  const policy = commandAccess[interaction.commandName];
+  if (!policy) return "This command has no access policy configured yet.";
+  const minimumRank = policy[serverKey] || policy.all;
+  if (!minimumRank) return "This command is not enabled in this Stonehaven server.";
+  if (!memberHasRank(interaction.member, minimumRank)) {
+    return `You need **${minimumRank}+** to use this command here. Founder & Principal and Co-Founder & Principal have access to every command.`;
+  }
+  return null;
+}
 
 function getOrder(key) {
   const codes = key === "main" ? ["PSA","I&I","FA","CR","EAT","FC","SSD","C&M"] :
@@ -76,10 +111,8 @@ client.on("interactionCreate", async interaction => {
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
   if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels"].includes(interaction.commandName)) return;
-  const neededPermission = interaction.commandName === "stonehaven-setup-channels" ? PermissionFlagsBits.ManageChannels : PermissionFlagsBits.ManageRoles;
-  if (!interaction.memberPermissions?.has(neededPermission)) {
-    return interaction.reply({ content: interaction.commandName === "stonehaven-setup-channels" ? "You need Manage Channels." : "You need Manage Roles.", ephemeral: true });
-  }
+  const accessError = commandAccessError(interaction);
+  if (accessError) return interaction.reply({ content: accessError, ephemeral: true });
 
   await interaction.deferReply({ ephemeral: true });
   try {
