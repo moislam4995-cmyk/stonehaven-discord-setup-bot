@@ -55,7 +55,7 @@ const channelCommand = new SlashCommandBuilder()
   .setDefaultMemberPermissions(null);
 
 const adminAccessCommand = new SlashCommandBuilder()
-  .setName("stonehaven-configure-admin-access")
+  .setName("stonehaven-admin-access")
   .setDescription("Set private FA and PSA channel permissions in Stonehaven Administration")
   .setDefaultMemberPermissions(null);
 
@@ -72,7 +72,7 @@ const commandAccess = {
   "stonehaven-display-main-roles": { main: "Chairman of the Board" },
   "stonehaven-setup-channels": { all: "Chairman of the Board" },
   "stonehaven-remove-user-roles": { all: "Chairman of the Board" },
-  "stonehaven-configure-admin-access": { admin: "Chairman of the Board" }
+  "stonehaven-admin-access": { admin: "Chairman of the Board" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -154,7 +154,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-configure-admin-access"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -195,7 +195,7 @@ client.on("interactionCreate", async interaction => {
       );
     }
 
-    if (interaction.commandName === "stonehaven-configure-admin-access") {
+    if (interaction.commandName === "stonehaven-admin-access") {
       if (serverNames[interaction.guild?.name] !== "admin") {
         throw new Error("Use this command only in Stonehaven Administration.");
       }
