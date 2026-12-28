@@ -59,6 +59,7 @@ client.on("interactionCreate", async interaction => {
     const botHighest = me.roles.highest;
 
     const ordered = getOrder(key)
+      .filter(name => name !== "Bot") // Keep the generic Bot utility role out of the ranked hierarchy.
       .map(name => guild.roles.cache.find(role => role.name === name))
       .filter(Boolean);
 
