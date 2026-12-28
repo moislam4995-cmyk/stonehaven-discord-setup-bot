@@ -25,6 +25,12 @@ const roleSetupCommand = new SlashCommandBuilder()
   .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
+const setRankCommand = new SlashCommandBuilder()
+  .setName("stonehaven-set-rank")
+  .setDescription("Assign a Stonehaven group-rank role to a member")
+  .addUserOption(o => o.setName("member").setDescription("Member to update").setRequired(true))
+  .addStringOption(o => o.setName("rank").setDescription("Choose the member's group rank").setRequired(true).setAutocomplete(true))
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
 const displayCommand = new SlashCommandBuilder()
   .setName("stonehaven-display-main-roles")
   .setDescription("Show Stonehaven main-server roles separately in the member list")
@@ -58,12 +64,18 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
 client.on("interactionCreate", async interaction => {
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-display-main-roles", "stonehaven-setup-channels"].includes(interaction.commandName)) return;
+  if (interaction.isAutocomplete()) {
+    if (interaction.commandName !== "stonehaven-set-rank") return;
+    const focused = interaction.options.getFocused().toLowerCase();
+    const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
+    return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
+  }
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels"].includes(interaction.commandName)) return;
   const neededPermission = interaction.commandName === "stonehaven-setup-channels" ? PermissionFlagsBits.ManageChannels : PermissionFlagsBits.ManageRoles;
   if (!interaction.memberPermissions?.has(neededPermission)) {
     return interaction.reply({ content: interaction.commandName === "stonehaven-setup-channels" ? "You need Manage Channels." : "You need Manage Roles.", ephemeral: true });
@@ -71,6 +83,30 @@ client.on("interactionCreate", async interaction => {
 
   await interaction.deferReply({ ephemeral: true });
   try {
+    if (interaction.commandName === "stonehaven-set-rank") {
+      const target = interaction.options.getMember("member");
+      const rankName = interaction.options.getString("rank", true);
+      if (!target) throw new Error("That member is not in this server.");
+      if (!ranks.includes(rankName)) throw new Error("That is not a recognised Stonehaven group rank.");
+
+      const guild = interaction.guild;
+      const rankRoles = ranks.map(name => guild.roles.cache.find(role => role.name === name)).filter(Boolean);
+      const selectedRole = rankRoles.find(role => role.name === rankName);
+      if (!selectedRole) throw new Error(`The "${rankName}" role does not exist. Run /stonehaven-setup-roles first.`);
+      if (!selectedRole.editable) throw new Error(`I cannot assign "${rankName}". Move the bot's role above the Stonehaven rank roles.`);
+      if (!target.manageable) throw new Error("I cannot manage this member. Move the bot's role above their highest role.");
+
+      const oldRankRoles = rankRoles.filter(role => target.roles.cache.has(role.id) && role.id !== selectedRole.id);
+      if (target.roles.cache.has(selectedRole.id) && oldRankRoles.length === 0) {
+        return interaction.editReply(`${target.user.tag} already has the ${rankName} role.`);
+      }
+      if (oldRankRoles.length) await target.roles.remove(oldRankRoles, `Stonehaven group rank updated by ${interaction.user.tag}`);
+      if (!target.roles.cache.has(selectedRole.id)) {
+        await target.roles.add(selectedRole, `Stonehaven group rank assigned by ${interaction.user.tag}`);
+      }
+      return interaction.editReply(`Updated ${target.user.tag} to **${rankName}**. Removed ${oldRankRoles.length} previous group-rank role(s). Department appointments and other roles were left unchanged.`);
+    }
+
     if (interaction.commandName === "stonehaven-setup-roles") {
       const key = interaction.options.getString("server", true);
       const names = [...new Set(rolesFor(key))].filter(name => name !== "Bot");
