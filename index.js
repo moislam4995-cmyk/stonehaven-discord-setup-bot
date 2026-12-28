@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
+const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require("discord.js");
 const { ranks, rolesFor, channelGroups } = require("./templates");
 
 const token = process.env.DISCORD_TOKEN;
@@ -65,7 +65,7 @@ const channelPermissionsCommand = new SlashCommandBuilder()
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
   .setDefaultMemberPermissions(null);
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 
 const ownerRanks = ["Co-Founder & Principal", "Founder & Principal"];
 const serverNames = Object.fromEntries(choices.map(([key, name]) => [name, key]));
@@ -152,6 +152,39 @@ client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
   await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), channelPermissionsCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
+});
+
+client.on("guildMemberAdd", async member => {
+  // Welcome messages are only sent in the public Stonehaven main server.
+  if (member.guild.name !== "Stonehaven Correctional Facility") return;
+
+  try {
+    const welcomeChannel = member.guild.channels.cache.find(
+      channel => channel.name === "welcome" && channel.isTextBased()
+    );
+    if (!welcomeChannel) {
+      console.warn(`Welcome channel not found in ${member.guild.name}; no welcome message sent.`);
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(0xC9A45C)
+      .setTitle("Welcome to Stonehaven Correctional Facility")
+      .setDescription(
+        `Welcome ${member}!
+
+We're glad to have you here. Please read **#server-rules** and visit **#how-to-join** to learn more about Stonehaven.
+
+Roblox account verification will be available through RoWifi once our Roblox community is created.`
+      )
+      .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
+      .setFooter({ text: "Stonehaven Correctional Facility • Official Community" })
+      .setTimestamp();
+
+    await welcomeChannel.send({ embeds: [embed] });
+  } catch (error) {
+    console.error(`Failed to welcome ${member.user.tag} in ${member.guild.name}:`, error);
+  }
 });
 
 client.on("interactionCreate", async interaction => {
