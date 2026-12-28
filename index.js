@@ -165,6 +165,37 @@ const logEntryCommand = new SlashCommandBuilder()
   .addStringOption(o => o.setName("evidence").setDescription("Evidence link or supporting reference (optional)").setRequired(false))
   .setDefaultMemberPermissions(null);
 
+const moderationCaseCommand = new SlashCommandBuilder().setName("moderation-case").setDescription("Issue and record an official moderation action (FA only)")
+  .addUserOption(o => o.setName("member").setDescription("Member receiving the action").setRequired(true))
+  .addStringOption(o => o.setName("action").setDescription("Moderation action").setRequired(true).addChoices({name:"Warning",value:"Warning"},{name:"Strike",value:"Strike"},{name:"Timeout",value:"Timeout"},{name:"Ban",value:"Ban"}))
+  .addStringOption(o => o.setName("reason").setDescription("Reason and policy breached").setRequired(true))
+  .addChannelOption(o => o.setName("record_channel").setDescription("Restricted moderation-records channel").setRequired(true))
+  .addStringOption(o => o.setName("duration").setDescription("Timeout duration such as 30m, 2h or 3d").setRequired(false))
+  .addStringOption(o => o.setName("evidence").setDescription("Evidence link or reference").setRequired(false)).setDefaultMemberPermissions(null);
+const moderationSearchCommand = new SlashCommandBuilder().setName("moderation-search").setDescription("Search recent moderation records by member (FA only)")
+  .addUserOption(o => o.setName("member").setDescription("Member whose records to find").setRequired(true))
+  .addChannelOption(o => o.setName("record_channel").setDescription("Restricted moderation-records channel").setRequired(true)).setDefaultMemberPermissions(null);
+const sessionHostCommand = new SlashCommandBuilder().setName("stonehaven-session-host").setDescription("Schedule and announce an official Stonehaven session")
+  .addStringOption(o => o.setName("type").setDescription("Session type").setRequired(true).addChoices({name:"Training",value:"Training"},{name:"Shift",value:"Shift"},{name:"Inspection",value:"Inspection"},{name:"Emergency Response",value:"Emergency Response"},{name:"Community Event",value:"Community Event"}))
+  .addStringOption(o => o.setName("title").setDescription("Session title").setRequired(true))
+  .addStringOption(o => o.setName("date_time").setDescription("Date/time; Discord timestamp supported").setRequired(true))
+  .addStringOption(o => o.setName("location").setDescription("Roblox experience or meeting location").setRequired(true))
+  .addStringOption(o => o.setName("details").setDescription("Instructions, requirements and details").setRequired(true))
+  .addChannelOption(o => o.setName("channel").setDescription("Session announcements channel").setRequired(true))
+  .addRoleOption(o => o.setName("audience").setDescription("Role to notify").setRequired(false))
+  .addUserOption(o => o.setName("cohost").setDescription("Optional co-host").setRequired(false)).setDefaultMemberPermissions(null);
+const sessionUpdateCommand = new SlashCommandBuilder().setName("stonehaven-session-update").setDescription("Update an existing session announcement")
+  .addChannelOption(o => o.setName("channel").setDescription("Channel containing the session post").setRequired(true))
+  .addStringOption(o => o.setName("message_id").setDescription("Message ID of the session announcement").setRequired(true))
+  .addStringOption(o => o.setName("date_time").setDescription("Revised date/time").setRequired(false))
+  .addStringOption(o => o.setName("location").setDescription("Revised location").setRequired(false))
+  .addStringOption(o => o.setName("details").setDescription("Revised session details").setRequired(false)).setDefaultMemberPermissions(null);
+const sessionEndCommand = new SlashCommandBuilder().setName("stonehaven-session-end").setDescription("Mark a session as completed or cancelled")
+  .addChannelOption(o => o.setName("channel").setDescription("Channel containing the session post").setRequired(true))
+  .addStringOption(o => o.setName("message_id").setDescription("Message ID of the session announcement").setRequired(true))
+  .addStringOption(o => o.setName("result").setDescription("Session outcome").setRequired(true).addChoices({name:"Completed",value:"Completed"},{name:"Cancelled",value:"Cancelled"}))
+  .addStringOption(o => o.setName("notes").setDescription("Attendance, outcome or cancellation reason").setRequired(false)).setDefaultMemberPermissions(null);
+
 const channelPermissionsCommand = new SlashCommandBuilder()
   .setName("stonehaven-channel-permissions")
   .setDescription("Configure every category and channel using Stonehaven Discord roles")
@@ -195,7 +226,12 @@ const commandAccess = {
   "stonehaven-dept-application": { all: "Vice Chairman of the Board" },
   "stonehaven-partnership": { all: "Vice Chairman of the Board" },
   "investigation-case-create": { all: "Vice Chairman of the Board" },
-  "stonehaven-log-entry": { all: "Vice Chairman of the Board" }
+  "stonehaven-log-entry": { all: "Vice Chairman of the Board" },
+  "moderation-case": { admin: "Prison Inspector" },
+  "moderation-search": { admin: "Prison Inspector" },
+  "stonehaven-session-host": { main: "Commander" },
+  "stonehaven-session-update": { main: "Commander" },
+  "stonehaven-session-end": { main: "Commander" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -211,6 +247,7 @@ function memberHasRank(member, minimumRank) {
 function departmentForCommand(commandName) {
   if (/^(investigation-|intelligence-|evidence-|case-assign|case-review|restricted-record)/.test(commandName)) return { code: "I&I", server: "intelligence" };
   if (/^(conduct-|standards-|compliance-|audit-|access-record|recommendation-)/.test(commandName)) return { code: "SSD", server: "standards" };
+  if (/^moderation-/.test(commandName)) return { code: "FA", server: "admin" };
   return null;
 }
 
@@ -266,7 +303,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -332,7 +369,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -345,6 +382,64 @@ client.on("interactionCreate", async interaction => {
 
   await interaction.deferReply({ ephemeral: true });
   try {
+    if (interaction.commandName === "moderation-case") {
+      const user = interaction.options.getUser("member", true);
+      if (user.id === interaction.user.id || user.id === client.user.id) return interaction.editReply("You cannot moderate yourself or the bot.");
+      const target = await interaction.guild.members.fetch(user.id).catch(() => null);
+      if (!target) return interaction.editReply("That member is not currently in this server.");
+      if (target.id === interaction.guild.ownerId || target.roles.highest.position >= interaction.member.roles.highest.position) return interaction.editReply("You cannot moderate the server owner or a member with an equal or higher role.");
+      const action = interaction.options.getString("action", true), reason = interaction.options.getString("reason", true);
+      const channel = interaction.options.getChannel("record_channel", true);
+      if (!channel.isTextBased?.() || typeof channel.send !== "function") return interaction.editReply("Choose a text channel for restricted moderation records.");
+      let duration = "Not applicable";
+      if (action === "Timeout") {
+        const raw = interaction.options.getString("duration"), m = raw && raw.match(/^(\d+)(m|h|d)$/i);
+        if (!m) return interaction.editReply("For a timeout, provide a duration such as 30m, 2h or 3d.");
+        const n = Number(m[1]), unit = m[2].toLowerCase(), ms = n * (unit === "m" ? 60000 : unit === "h" ? 3600000 : 86400000);
+        if (!Number.isSafeInteger(ms) || ms < 60000 || ms > 28 * 86400000) return interaction.editReply("Timeouts must be between 1 minute and 28 days.");
+        duration = raw; await target.timeout(ms, reason.slice(0, 480));
+      } else if (action === "Ban") { await interaction.guild.members.ban(user.id, { reason: reason.slice(0, 480) }); }
+      const caseId = "SH-" + Date.now().toString(36).toUpperCase();
+      const embed = new EmbedBuilder().setColor(0xC9A45C).setTitle("⚖️ STONEHAVEN • MODERATION CASE").setDescription(reason.slice(0, 4000))
+        .addFields({name:"Case ID",value:caseId,inline:true},{name:"Action",value:action,inline:true},{name:"Subject",value:user.tag+" ("+user.id+")"},{name:"Issued by",value:interaction.user.tag+" ("+interaction.user.id+")",inline:true},{name:"Duration",value:duration,inline:true},{name:"Evidence",value:(interaction.options.getString("evidence")||"Not provided").slice(0,1024)},{name:"Status",value:action==="Ban"?"Banned":action==="Timeout"?"Timed out":"Recorded"})
+        .setFooter({text:"Restricted • Facility Administration • Official Disciplinary Record"}).setTimestamp();
+      await channel.send({embeds:[embed],allowedMentions:{parse:[]}});
+      try { await user.send({embeds:[new EmbedBuilder().setColor(0xC9A45C).setTitle("Stonehaven moderation notice").setDescription("A moderation action has been issued in Stonehaven Correctional Facility.").addFields({name:"Action",value:action,inline:true},{name:"Reason",value:reason.slice(0,1024)},{name:"Case ID",value:caseId,inline:true}).setFooter({text:"Contact Facility Administration through the official appeals process."})]}); } catch (_) {}
+      return interaction.editReply("Recorded "+action+" for "+user.tag+". Case reference: "+caseId+". Record: "+channel.toString()+".");
+    }
+    if (interaction.commandName === "moderation-search") {
+      const user = interaction.options.getUser("member", true), channel = interaction.options.getChannel("record_channel", true);
+      if (!channel.isTextBased?.() || !channel.messages?.fetch) return interaction.editReply("Choose a text channel containing moderation records.");
+      const messages = await channel.messages.fetch({limit:100});
+      const found = messages.filter(m => m.author.id === client.user.id && m.embeds.some(e => e.title?.includes("MODERATION CASE") && e.fields?.some(x => x.name === "Subject" && x.value.includes(user.id))));
+      if (!found.size) return interaction.editReply("No records for "+user.tag+" were found in the latest 100 messages of "+channel.toString()+".");
+      const lines = [...found.values()].slice(0,10).map(m => { const e=m.embeds[0], get=n=>e.fields?.find(x=>x.name===n)?.value||"—"; return "**"+get("Case ID")+"** — "+get("Action")+" — <t:"+Math.floor(m.createdTimestamp/1000)+":d>\n"+(e.description||"").slice(0,180); });
+      return interaction.editReply("**Moderation records for "+user.tag+"**\n\n"+lines.join("\n\n"));
+    }
+    if (interaction.commandName === "stonehaven-session-host") {
+      const channel=interaction.options.getChannel("channel",true);
+      if (!channel.isTextBased?.() || typeof channel.send!=="function") return interaction.editReply("Choose a text session-announcements channel.");
+      const type=interaction.options.getString("type",true), title=interaction.options.getString("title",true), date=interaction.options.getString("date_time",true), location=interaction.options.getString("location",true), details=interaction.options.getString("details",true), audience=interaction.options.getRole("audience"), cohost=interaction.options.getUser("cohost");
+      const embed=new EmbedBuilder().setColor(0xC9A45C).setTitle("🏛️ "+title.slice(0,240)).setDescription(details.slice(0,4000)).addFields({name:"Session type",value:type,inline:true},{name:"Date & time",value:date,inline:true},{name:"Location",value:location},{name:"Host",value:interaction.user.tag,inline:true},{name:"Co-host",value:cohost?cohost.tag:"Not assigned",inline:true},{name:"Status",value:"Scheduled",inline:true}).setFooter({text:"STONEHAVEN • OFFICIAL SESSION • Use this message ID to update or close"}).setTimestamp();
+      const content=[audience?audience.toString():"",cohost?"Co-host: "+cohost.toString():""].filter(Boolean).join(" ");
+      const post=await channel.send({content:content||undefined,embeds:[embed],allowedMentions:{roles:audience?[audience.id]:[],users:cohost?[cohost.id]:[]}});
+      return interaction.editReply("Session scheduled. Message ID: **"+post.id+"**. Announcement: "+post.url);
+    }
+    if (interaction.commandName === "stonehaven-session-update" || interaction.commandName === "stonehaven-session-end") {
+      const channel=interaction.options.getChannel("channel",true), id=interaction.options.getString("message_id",true);
+      if (!channel.isTextBased?.() || !channel.messages?.fetch) return interaction.editReply("Choose the text channel containing the session post.");
+      const post=await channel.messages.fetch(id).catch(()=>null);
+      if (!post || post.author.id!==client.user.id || !post.embeds[0]?.footer?.text?.includes("OFFICIAL SESSION")) return interaction.editReply("No Stonehaven session announcement was found with that message ID.");
+      const old=post.embeds[0], fields=(old.fields||[]).map(x=>({name:x.name,value:x.value,inline:x.inline})), set=(n,v)=>{const x=fields.find(y=>y.name===n);if(x)x.value=v;else fields.push({name:n,value:v,inline:false});};
+      let description=old.description||"";
+      if (interaction.commandName === "stonehaven-session-update") {
+        const date=interaction.options.getString("date_time"), location=interaction.options.getString("location"), details=interaction.options.getString("details");
+        if (!date&&!location&&!details) return interaction.editReply("Provide at least one field to update.");
+        if(date)set("Date & time",date); if(location)set("Location",location); if(details)description=details; set("Last updated by",interaction.user.tag);
+      } else { const result=interaction.options.getString("result",true); set("Status",result); set("Outcome / notes",interaction.options.getString("notes")||(result==="Cancelled"?"Cancelled.":"Session concluded.")); set("Closed by",interaction.user.tag); }
+      await post.edit({embeds:[EmbedBuilder.from(old).setDescription(description).setFields(fields).setTimestamp()]});
+      return interaction.editReply("Session announcement updated: "+post.url);
+    }
     if (interaction.commandName === "stonehaven-send-invitation") {
       const target = interaction.options.getUser("member", true);
       const type = interaction.options.getString("type", true);
