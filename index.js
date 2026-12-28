@@ -54,6 +54,11 @@ const channelCommand = new SlashCommandBuilder()
   .addBooleanOption(o => o.setName("confirm_delete_all").setDescription("Confirm permanent deletion of every channel in this server").setRequired(true))
   .setDefaultMemberPermissions(null);
 
+const adminAccessCommand = new SlashCommandBuilder()
+  .setName("stonehaven-configure-admin-access")
+  .setDescription("Set private FA and PSA channel permissions in Stonehaven Administration")
+  .setDefaultMemberPermissions(null);
+
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 const ownerRanks = ["Co-Founder & Principal", "Founder & Principal"];
@@ -66,7 +71,8 @@ const commandAccess = {
   "stonehaven-set-rank": { all: "Deputy Facility Director" },
   "stonehaven-display-main-roles": { main: "Chairman of the Board" },
   "stonehaven-setup-channels": { all: "Chairman of the Board" },
-  "stonehaven-remove-user-roles": { all: "Chairman of the Board" }
+  "stonehaven-remove-user-roles": { all: "Chairman of the Board" },
+  "stonehaven-configure-admin-access": { admin: "Chairman of the Board" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -137,7 +143,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -148,7 +154,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-configure-admin-access"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -187,6 +193,80 @@ client.on("interactionCreate", async interaction => {
         `Founder reset finished in **${guild.name}**. Deleted ${channelsDeleted} channels/categories and ${rolesDeleted} roles. ` +
         `Skipped/failed: ${channelsFailed} channels and ${rolesFailed} roles. Discord's @everyone role and managed/integration roles cannot be deleted; roles above the bot are not manageable.`
       );
+    }
+
+    if (interaction.commandName === "stonehaven-configure-admin-access") {
+      if (serverNames[interaction.guild?.name] !== "admin") {
+        throw new Error("Use this command only in Stonehaven Administration.");
+      }
+      const guild = interaction.guild;
+      await guild.roles.fetch();
+      await guild.channels.fetch();
+
+      const seniorRankNames = ranks.slice(ranks.indexOf("Deputy Facility Director"));
+      const seniorRoles = seniorRankNames.map(name => guild.roles.cache.find(role => role.name === name)).filter(Boolean);
+      const botMember = await guild.members.fetchMe();
+      const basePermissions = {
+        ViewChannel: true,
+        ReadMessageHistory: true,
+        SendMessages: true,
+        Connect: true,
+        Speak: true
+      };
+      const hiddenPermissions = { ViewChannel: false };
+      const adminCategories = [
+        { category: "━━ PERSONNEL SUPPORT AGENCY", code: "PSA" },
+        { category: "━━ FACILITY ADMINISTRATION", code: "FA" }
+      ];
+      let configured = 0;
+      const missing = [];
+
+      for (const item of adminCategories) {
+        const category = guild.channels.cache.find(channel => channel.type === 4 && channel.name === item.category);
+        if (!category) {
+          missing.push(item.category);
+          continue;
+        }
+        const deptRoles = rolesFor("admin")
+          .filter(name => name.startsWith(item.code + " "))
+          .map(name => guild.roles.cache.find(role => role.name === name))
+          .filter(Boolean);
+        const overwrites = [
+          { id: guild.id, deny: ["ViewChannel"] },
+          ...deptRoles.map(role => ({ id: role.id, allow: Object.keys(basePermissions) })),
+          ...seniorRoles.map(role => ({ id: role.id, allow: Object.keys(basePermissions) })),
+          { id: botMember.id, allow: ["ViewChannel", "ReadMessageHistory", "SendMessages", "ManageChannels", "ManageRoles", "Connect", "Speak"] }
+        ];
+        await category.permissionOverwrites.set(overwrites, `Configure private ${item.code} department access`);
+        configured++;
+      }
+
+      const leadership = guild.channels.cache.find(channel => channel.type === 4 && channel.name === "━━ LEADERSHIP");
+      if (leadership) {
+        const leadershipMap = [
+          { name: "psa-leadership", code: "PSA" },
+          { name: "fa-leadership", code: "FA" }
+        ];
+        for (const item of leadershipMap) {
+          const channel = guild.channels.cache.find(ch => ch.parentId === leadership.id && ch.name === item.name);
+          if (!channel) continue;
+          const deptRoles = rolesFor("admin")
+            .filter(name => name.startsWith(item.code + " "))
+            .map(name => guild.roles.cache.find(role => role.name === name))
+            .filter(Boolean);
+          const overwrites = [
+            { id: guild.id, deny: ["ViewChannel"] },
+            ...deptRoles.map(role => ({ id: role.id, allow: Object.keys(basePermissions) })),
+            ...seniorRoles.map(role => ({ id: role.id, allow: Object.keys(basePermissions) })),
+            { id: botMember.id, allow: ["ViewChannel", "ReadMessageHistory", "SendMessages", "ManageChannels", "ManageRoles", "Connect", "Speak"] }
+          ];
+          await channel.permissionOverwrites.set(overwrites, `Configure private ${item.code} leadership access`);
+          configured++;
+        }
+      }
+      let response = `Configured private access on ${configured} FA/PSA categories and leadership channels. Each department's appointed roles can access its own area; Deputy Facility Director+ roles and the bot retain oversight/access. The Discord server owner always bypasses channel restrictions.`;
+      if (missing.length) response += ` Missing categories: ${missing.join(", ")}.`;
+      return interaction.editReply(response);
     }
 
     if (interaction.commandName === "stonehaven-remove-user-roles") {
