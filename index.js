@@ -66,28 +66,25 @@ client.on("interactionCreate", async interaction => {
 
     const blocked = ordered.filter(role => !role.editable);
     const movable = ordered.filter(role => role.editable);
-
     if (!movable.length) {
-      throw new Error(`The bot cannot edit any of the ${ordered.length} matching roles. Its highest role is "${botHighest.name}" (position ${botHighest.position}). Move the bot role above the Stonehaven roles and check Manage Roles.`);
+      throw new Error(`The bot cannot edit any matching roles. Its highest role is "${botHighest.name}" (position ${botHighest.position}). Move the bot role above the Stonehaven roles and check Manage Roles.`);
     }
 
-    // Move from the lowest-priority role upwards. Each role is placed below
-    // the bot's hierarchy, and earlier placements are not disturbed.
-    let position = 1;
-    const moved = [];
-    for (const role of [...movable].reverse()) {
-      try {
-        await role.setPosition(position, { reason: "Stonehaven role hierarchy arrangement" });
-        moved.push(role.name);
-        position += 1;
-      } catch (error) {
-        const detail = error?.message || String(error);
-        throw new Error(`Discord refused to move "${role.name}" (role position ${role.position}; bot highest role "${botHighest.name}" at ${botHighest.position}). ${detail}`);
-      }
+    // Discord.js supports a single bulk position update. This avoids waiting
+    // for an individual API request for every role.
+    if (movable.length > botHighest.position - 1) {
+      throw new Error(`There are ${movable.length} movable roles, but the bot's highest role is only at position ${botHighest.position}. Move the bot role higher and try again.`);
     }
+
+    const positions = movable.map((role, index) => ({
+      role: role.id,
+      position: botHighest.position - 1 - index
+    }));
+
+    await guild.roles.setPositions(positions, "Stonehaven role hierarchy arrangement");
 
     const skipped = blocked.map(role => role.name);
-    let reply = `Done. Reordered ${moved.length} editable Stonehaven roles from highest to lowest.`;
+    let reply = `Done. Reordered ${movable.length} Stonehaven roles from highest to lowest in one update.`;
     if (skipped.length) reply += `\\n\\nSkipped ${skipped.length} role(s) the bot cannot edit: ${skipped.join(", ")}.`;
     await interaction.editReply(reply);
   } catch (error) {
