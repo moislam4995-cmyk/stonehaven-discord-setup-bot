@@ -75,6 +75,12 @@ const invitationCommand = new SlashCommandBuilder()
     .addChoices(...invitationTypes.map(([value, name]) => ({ name, value }))))
   .setDefaultMemberPermissions(null);
 
+
+const publishFormatsCommand = new SlashCommandBuilder()
+  .setName("stonehaven-publish-formats")
+  .setDescription("Publish official topics and message templates across all five Stonehaven servers")
+  .setDefaultMemberPermissions(null);
+
 const channelPermissionsCommand = new SlashCommandBuilder()
   .setName("stonehaven-channel-permissions")
   .setDescription("Configure every category and channel using Stonehaven Discord roles")
@@ -97,7 +103,8 @@ const commandAccess = {
   "stonehaven-remove-user-roles": { all: "Chairman of the Board" },
   "stonehaven-admin-access": { admin: "Chairman of the Board" },
   "stonehaven-channel-permissions": { all: "Chairman of the Board" },
-  "stonehaven-send-invitation": { all: "Vice Chairman of the Board" }
+  "stonehaven-send-invitation": { all: "Vice Chairman of the Board" },
+  "stonehaven-publish-formats": { all: "Vice Chairman of the Board" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -168,7 +175,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), channelPermissionsCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), channelPermissionsCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -212,7 +219,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -400,6 +407,295 @@ Join our official Main Server and contact our team to discuss a potential partne
         if (error.code === 50007) return interaction.editReply(`I couldn't DM **${target.tag}** because their direct messages are closed or they do not accept messages from this server.`);
         throw error;
       }
+    }
+
+
+    if (interaction.commandName === "stonehaven-publish-formats") {
+      const topicFor = name => {
+        const n = name.toLowerCase();
+        if (n.includes("welcome")) return "Welcome to Stonehaven. Start here, read the rules and explore the official resources.";
+        if (n.includes("rules")) return "Official Stonehaven regulations. All members are expected to read and follow these rules.";
+        if (n.includes("announcement") || n.includes("notice") || n.includes("updates")) return "Official announcements and important updates from authorised Stonehaven personnel.";
+        if (n.includes("application") || n.includes("recruitment")) return "Applications and recruitment information. Submit complete and truthful responses.";
+        if (n.includes("report") || n.includes("complaint") || n.includes("referral")) return "Submit reports with clear details and relevant evidence. Do not share confidential information publicly.";
+        if (n.includes("investigation") || n.includes("case") || n.includes("evidence")) return "Restricted casework and evidence handling. Access and disclosure are limited to authorised personnel.";
+        if (n.includes("partnership")) return "Partnership enquiries, coordination and official community relationships.";
+        if (n.includes("staff") || n.includes("personnel") || n.includes("conduct") || n.includes("standards")) return "Staff resources, personnel matters and professional standards. Follow all applicable confidentiality requirements.";
+        if (n.includes("event") || n.includes("shift") || n.includes("training")) return "Stonehaven events, shifts, training schedules and activity information.";
+        if (n.includes("department") || n.includes("director") || n.includes("leadership")) return "Department coordination, leadership communications and official departmental resources.";
+        if (n.includes("support") || n.includes("help") || n.includes("ticket")) return "Get assistance with Stonehaven-related questions and support requests.";
+        if (n.includes("general") || n.includes("chat") || n.includes("lounge")) return "Community discussion. Keep conversations respectful, relevant and appropriate.";
+        if (n.includes("log") || n.includes("record") || n.includes("archive")) return "Official records. Entries must be accurate, relevant and handled according to access permissions.";
+        return "Official Stonehaven channel. Use this space only for its designated purpose and follow server regulations.";
+      };
+      const sharedRules = `# 📜 STONEHAVEN COMMUNITY REGULATIONS
+**Please read these rules carefully.**
+
+1. **Respect:** Treat all members fairly. Harassment, discrimination and targeted abuse are prohibited.
+2. **Professionalism:** Keep language and conduct appropriate.
+3. **Relevance:** Use channels for their intended purpose.
+4. **Confidentiality:** Do not disclose restricted staff, personnel, intelligence or case information.
+5. **Staff Instructions:** Follow reasonable instructions from authorised personnel.
+6. **Platform Rules:** Follow Discord's Terms of Service and Community Guidelines.
+
+**ENFORCEMENT**
+Violations may result in warnings, restrictions, removal or further disciplinary action.
+
+*Stonehaven Management • Official Regulations*`;
+      const announcement = `# 📢 OFFICIAL ANNOUNCEMENT
+**SUBJECT:** [Announcement title]
+
+[Insert the announcement and relevant details here.]
+
+**Effective Date:** [Date]
+**Issued By:** [Authorised personnel]
+
+> All relevant members should read and follow this announcement.
+
+*Stonehaven Management • Official Communication*`;
+      const staffReport = `# 📑 STAFF REPORT
+**Reported Individual:** [Username]
+**Reporting Individual:** [Username]
+**Date:** [Date]
+**Department:** [Department]
+
+**INCIDENT DETAILS**
+[Provide a factual description.]
+
+**EVIDENCE**
+[Attach or reference relevant evidence.]
+
+**ACTION REQUESTED**
+[Requested action.]
+
+**STATUS:** Pending Review
+
+*Stonehaven • Internal Personnel Record*`;
+      const application = `# 📋 DEPARTMENT APPLICATION
+**Applicant:** [Username]
+**Desired Department:** [Department]
+
+**1. Why would you like to join?**
+[Response]
+
+**2. What relevant experience do you have?**
+[Response]
+
+**3. What skills can you contribute?**
+[Response]
+
+**4. Why should you be selected?**
+[Response]
+
+**STATUS:** Pending Review
+
+*Stonehaven • Department Recruitment*`;
+      const investigation = `# 🔎 CONFIDENTIAL INVESTIGATION REPORT
+**CASE REFERENCE:** [Case ID]
+**SUBJECT:** [Subject]
+**LEAD INVESTIGATOR:** [Username]
+**DATE OPENED:** [Date]
+
+**ALLEGATIONS**
+[Details.]
+
+**FINDINGS**
+[Findings.]
+
+**EVIDENCE**
+[Evidence references.]
+
+**CONCLUSION**
+[Conclusion.]
+
+**STATUS:** Open / Under Review / Closed
+
+> CONFIDENTIAL — For authorised personnel only.
+
+*Stonehaven Intelligence • Restricted Record*`;
+      const partnership = `# 🤝 PARTNERSHIP ENQUIRY
+**Organisation:** [Community / organisation name]
+**Representative:** [Username]
+**Invite Link:** [Permanent invite link]
+**Member Count:** [Approximate count]
+
+**ABOUT YOUR COMMUNITY**
+[Brief description.]
+
+**PROPOSED PARTNERSHIP**
+[Explain the proposed collaboration.]
+
+**CONTACT DETAILS**
+[Preferred contact method.]
+
+**STATUS:** Pending Review
+
+*Stonehaven • Community Relations*`;
+      const event = `# 📅 EVENT / SESSION ANNOUNCEMENT
+**Event:** [Event name]
+**Date:** [Date]
+**Time:** [Time and timezone]
+**Location:** [Discord / Roblox experience]
+**Host:** [Username]
+
+**DETAILS**
+[Explain the event and any requirements.]
+
+**Stonehaven Management • Events & Activities*`;
+      const perServer = {
+        main: [
+          ["welcome", "welcome", `# 🏛️ WELCOME TO STONEHAVEN
+**Stonehaven Correctional Facility**
+
+Welcome to our official community! Please read **#server-rules**, visit **#how-to-join**, and explore the facility information and department directory.
+
+We are glad to have you with us.
+
+*EXCELLENCE • INTEGRITY • DISCIPLINE • LEADERSHIP*`],
+          ["server-rules", "rules", sharedRules],
+          ["announcements", "announcements", announcement],
+          ["department-applications", "applications", application],
+          ["staff-guide", "staff-guide", `# 🛡️ STAFF INFORMATION
+All staff are expected to act professionally, follow Stonehaven regulations, respect the chain of command and protect confidential information.
+
+Use the appropriate official channels for staff matters, reports, activity records and departmental requests.
+
+*Stonehaven Management*`],
+          ["event-announcements", "events", event]
+        ],
+        admin: [
+          ["welcome", "welcome", `# ⚖️ WELCOME TO STONEHAVEN ADMINISTRATION
+This server supports **Facility Administration (FA)** and the **Personnel Support Agency (PSA)**.
+
+Maintain professionalism, confidentiality and accountability. Access to each department's resources is permission-controlled.
+
+*Stonehaven Administration*`],
+          ["server-rules", "rules", sharedRules],
+          ["admin-announcements", "announcements", announcement],
+          ["applications", "applications", application],
+          ["staff-reports", "staff-reports", staffReport],
+          ["appeals", "appeals", `# ⚖️ APPEAL SUBMISSION
+**Individual:** [Username]
+**Original Decision:** [Warning / Restriction / Suspension / Other]
+**Date of Decision:** [Date]
+
+**REASON FOR APPEAL**
+[Explain why the decision should be reviewed.]
+
+**SUPPORTING INFORMATION**
+[Evidence or additional context.]
+
+**STATUS:** Pending Review
+
+*Stonehaven Administration • Personnel Matter*`]
+        ],
+        intelligence: [
+          ["welcome", "welcome", `# 🔎 INTELLIGENCE & INVESTIGATIONS
+**CONFIDENTIAL — RESTRICTED ACCESS**
+
+This department handles intelligence, investigations, evidence review and internal security matters. Protect all restricted information and follow authorised case procedures.
+
+*Stonehaven Intelligence*`],
+          ["server-rules", "rules", sharedRules],
+          ["command-announcements", "announcements", announcement],
+          ["investigation-requests", "investigation", investigation],
+          ["evidence-submissions", "evidence", `# 📁 EVIDENCE SUBMISSION
+**CASE REFERENCE:** [Case ID]
+**Submitted By:** [Username]
+**Date:** [Date]
+**Evidence Description:** [Description]
+**Source / Context:** [Details]
+**Attachment or Reference:** [Evidence]
+
+**HANDLING NOTES**
+[Chain-of-custody or relevant context.]
+
+*CONFIDENTIAL — Authorised Intelligence Personnel Only*`]
+        ],
+        headquarters: [
+          ["welcome", "welcome", `# 🏢 WELCOME TO DEPARTMENT HEADQUARTERS
+This server coordinates **Community Relations (CR)**, **Events & Activities Team (EAT)**, **Facility Command (FC)** and **Communications & Media (C&M)**.
+
+Use the appropriate departmental channels and maintain professional standards.
+
+*Stonehaven Department Headquarters*`],
+          ["server-rules", "rules", sharedRules],
+          ["department-announcements", "announcements", announcement],
+          ["partnerships", "partnerships", partnership],
+          ["event-planning", "events", event],
+          ["department-requests", "department-requests", `# 🏢 DEPARTMENT REQUEST
+**Requesting Department:** [Department]
+**Submitted By:** [Username]
+**Date:** [Date]
+
+**REQUEST**
+[Describe what is needed.]
+
+**RATIONALE**
+[Explain why it is required.]
+
+**DEADLINE:** [Date / None]
+**STATUS:** Pending Review
+
+*Stonehaven Department Headquarters*`]
+        ],
+        standards: [
+          ["welcome", "welcome", `# 🛡️ STAFF STANDARDS DEPARTMENT
+**CONFIDENTIAL — RESTRICTED ACCESS**
+
+The Staff Standards Department promotes professional conduct, accountability, impartiality and organisational standards.
+
+All reviews and records must be handled fairly and confidentially.
+
+*Stonehaven Staff Standards Department*`],
+          ["server-rules", "rules", sharedRules],
+          ["ssd-announcements", "announcements", announcement],
+          ["conduct-reports", "staff-reports", staffReport],
+          ["review-requests", "investigation", investigation],
+          ["case-register", "case-register", `# ⚖️ STAFF STANDARDS CASE REGISTER
+**CASE REFERENCE:** [Case ID]
+**SUBJECT:** [Username]
+**CASE OFFICER:** [Username]
+**DATE OPENED:** [Date]
+**CATEGORY:** [Conduct / Compliance / Standards]
+
+**SUMMARY**
+[Brief factual summary.]
+
+**STATUS:** Open / Under Review / Closed
+**ACCESS:** Authorised SSD personnel only.
+
+*Staff Standards Department • Confidential Record*`]
+        ]
+      };
+      const officialGuilds = new Map(choices.map(([key, name]) => [name, key]));
+      let topicsUpdated = 0, messagesSent = 0, alreadyPublished = 0, missingChannels = 0, failed = 0;
+      for (const guild of client.guilds.cache.values()) {
+        const key = officialGuilds.get(guild.name);
+        if (!key) continue;
+        await guild.channels.fetch();
+        for (const channel of guild.channels.cache.values()) {
+          if (!channel.isTextBased?.() || typeof channel.setTopic !== "function") continue;
+          try {
+            const topic = topicFor(channel.name);
+            if (channel.topic !== topic) { await channel.setTopic(topic, "Publish Stonehaven channel descriptions"); topicsUpdated++; }
+          } catch (error) { failed++; console.error("Topic update failed:", guild.name, channel.name, error); }
+        }
+        for (const [channelName, marker, content] of perServer[key]) {
+          const channel = guild.channels.cache.find(c => c.name === channelName && c.isTextBased?.() && typeof c.send === "function");
+          if (!channel) { missingChannels++; continue; }
+          try {
+            const recent = await channel.messages.fetch({ limit: 20 });
+            if (recent.some(message => message.author.id === client.user.id && message.content.includes(`STONEHAVEN_FORMAT:${marker}`))) {
+              alreadyPublished++;
+              continue;
+            }
+            await channel.send({ content: content + `\n\n||STONEHAVEN_FORMAT:${marker}||`, allowedMentions: { parse: [] } });
+            messagesSent++;
+          } catch (error) { failed++; console.error("Format publish failed:", guild.name, channelName, error); }
+        }
+      }
+      return interaction.editReply(`Stonehaven format publishing finished across all five servers. Updated ${topicsUpdated} channel topics; posted ${messagesSent} formatted messages; ${alreadyPublished} were already published; ${missingChannels} target channels were not found; ${failed} operations failed. Run again safely if any channels were temporarily unavailable.`);
     }
 
     if (interaction.commandName === "stonehaven-founder-reset-server") {
