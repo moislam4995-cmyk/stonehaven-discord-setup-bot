@@ -81,6 +81,68 @@ const publishFormatsCommand = new SlashCommandBuilder()
   .setDescription("Publish official topics and message templates across all five Stonehaven servers")
   .setDefaultMemberPermissions(null);
 
+const announcementCommand = new SlashCommandBuilder()
+  .setName("stonehaven-announce")
+  .setDescription("Publish a formatted official announcement")
+  .addChannelOption(o => o.setName("channel").setDescription("Where to publish").setRequired(true))
+  .addStringOption(o => o.setName("title").setDescription("Announcement heading").setRequired(true))
+  .addStringOption(o => o.setName("details").setDescription("Full announcement details").setRequired(true))
+  .addStringOption(o => o.setName("action").setDescription("What members must do").setRequired(false))
+  .addStringOption(o => o.setName("effective").setDescription("Effective date/time, or use a Discord timestamp").setRequired(false))
+  .addRoleOption(o => o.setName("audience").setDescription("Role to notify").setRequired(false))
+  .addBooleanOption(o => o.setName("ping_here").setDescription("Notify online members with @here").setRequired(false))
+  .setDefaultMemberPermissions(null);
+const eventCommand = new SlashCommandBuilder()
+  .setName("stonehaven-event")
+  .setDescription("Publish a formatted event or session announcement")
+  .addChannelOption(o => o.setName("channel").setDescription("Where to publish").setRequired(true))
+  .addStringOption(o => o.setName("event").setDescription("Event or session name").setRequired(true))
+  .addStringOption(o => o.setName("date_time").setDescription("Date/time; Discord timestamp supported").setRequired(true))
+  .addStringOption(o => o.setName("details").setDescription("Event details and attendance requirements").setRequired(true))
+  .addStringOption(o => o.setName("location").setDescription("Roblox experience or location").setRequired(false))
+  .addRoleOption(o => o.setName("audience").setDescription("Role to notify").setRequired(false))
+  .addBooleanOption(o => o.setName("ping_here").setDescription("Notify online members with @here").setRequired(false))
+  .setDefaultMemberPermissions(null);
+const staffReportCommand = new SlashCommandBuilder()
+  .setName("stonehaven-staff-report")
+  .setDescription("Create a structured staff incident report")
+  .addChannelOption(o => o.setName("channel").setDescription("Private report channel").setRequired(true))
+  .addUserOption(o => o.setName("subject").setDescription("Member being reported").setRequired(true))
+  .addStringOption(o => o.setName("incident").setDescription("Factual incident summary").setRequired(true))
+  .addStringOption(o => o.setName("evidence").setDescription("Evidence links or references").setRequired(false))
+  .addStringOption(o => o.setName("department").setDescription("Relevant department").setRequired(false))
+  .setDefaultMemberPermissions(null);
+const applicationCommand = new SlashCommandBuilder()
+  .setName("stonehaven-department-application")
+  .setDescription("Publish a structured department application")
+  .addChannelOption(o => o.setName("channel").setDescription("Application review channel").setRequired(true))
+  .addUserOption(o => o.setName("applicant").setDescription("Applicant").setRequired(true))
+  .addStringOption(o => o.setName("department").setDescription("Department applied for").setRequired(true))
+  .addStringOption(o => o.setName("motivation").setDescription("Why they want to join").setRequired(true))
+  .addStringOption(o => o.setName("experience").setDescription("Relevant experience").setRequired(true))
+  .addStringOption(o => o.setName("skills").setDescription("Skills they bring").setRequired(true))
+  .addStringOption(o => o.setName("scenario").setDescription("Response to a judgement scenario").setRequired(false))
+  .setDefaultMemberPermissions(null);
+const partnershipCommand = new SlashCommandBuilder()
+  .setName("stonehaven-partnership")
+  .setDescription("Publish a structured partnership proposal")
+  .addChannelOption(o => o.setName("channel").setDescription("Partnership review channel").setRequired(true))
+  .addStringOption(o => o.setName("organisation").setDescription("Organisation name").setRequired(true))
+  .addUserOption(o => o.setName("representative").setDescription("Main representative").setRequired(true))
+  .addStringOption(o => o.setName("invite").setDescription("Permanent Discord invite URL").setRequired(true))
+  .addStringOption(o => o.setName("members").setDescription("Approximate member count").setRequired(false))
+  .addStringOption(o => o.setName("proposal").setDescription("What the partnership offers").setRequired(true))
+  .setDefaultMemberPermissions(null);
+const investigationCommand = new SlashCommandBuilder()
+  .setName("investigation-case-create")
+  .setDescription("Create a confidential I&I case file")
+  .addChannelOption(o => o.setName("channel").setDescription("Restricted case channel").setRequired(true))
+  .addStringOption(o => o.setName("case_id").setDescription("Unique case reference").setRequired(true))
+  .addUserOption(o => o.setName("subject").setDescription("Subject of the case").setRequired(true))
+  .addStringOption(o => o.setName("summary").setDescription("Factual case summary").setRequired(true))
+  .addStringOption(o => o.setName("evidence").setDescription("Evidence links or references").setRequired(false))
+  .setDefaultMemberPermissions(null);
+
 const channelPermissionsCommand = new SlashCommandBuilder()
   .setName("stonehaven-channel-permissions")
   .setDescription("Configure every category and channel using Stonehaven Discord roles")
@@ -104,7 +166,13 @@ const commandAccess = {
   "stonehaven-admin-access": { admin: "Chairman of the Board" },
   "stonehaven-channel-permissions": { all: "Chairman of the Board" },
   "stonehaven-send-invitation": { all: "Vice Chairman of the Board" },
-  "stonehaven-publish-formats": { all: "Vice Chairman of the Board" }
+  "stonehaven-publish-formats": { all: "Vice Chairman of the Board" },
+  "stonehaven-announce": { all: "Vice Chairman of the Board" },
+  "stonehaven-event": { all: "Vice Chairman of the Board" },
+  "stonehaven-staff-report": { all: "Vice Chairman of the Board" },
+  "stonehaven-department-application": { all: "Vice Chairman of the Board" },
+  "stonehaven-partnership": { all: "Vice Chairman of the Board" },
+  "investigation-case-create": { all: "Vice Chairman of the Board" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -175,7 +243,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), channelPermissionsCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -219,7 +287,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-department-application", "stonehaven-partnership", "investigation-case-create"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -409,6 +477,58 @@ Join our official Main Server and contact our team to discuss a potential partne
       }
     }
 
+
+    const formCommands = ["stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-department-application", "stonehaven-partnership", "investigation-case-create"];
+    if (formCommands.includes(interaction.commandName)) {
+      const channel = interaction.options.getChannel("channel", true);
+      if (!channel.isTextBased?.() || typeof channel.send !== "function") {
+        return interaction.editReply("Please select a text channel where the bot can send messages.");
+      }
+      const field = (name, value, inline = false) => ({ name, value: String(value || "Not provided").slice(0, 1024), inline });
+      const embed = new EmbedBuilder().setColor(0xC9A45C).setTimestamp().setFooter({ text: "STONEHAVEN • OFFICIAL RECORD" });
+      let messageContent = "";
+      const role = interaction.options.getRole("audience");
+      if (interaction.commandName === "stonehaven-announce") {
+        const title = interaction.options.getString("title", true);
+        const details = interaction.options.getString("details", true);
+        embed.setTitle("📢 " + title.slice(0, 240)).setDescription(details.slice(0, 4000))
+          .addFields(field("Issued by", interaction.user), field("Effective", interaction.options.getString("effective") || "Immediately / To be confirmed"))
+          .addFields(field("Required action", interaction.options.getString("action") || "No action specified"));
+        if (role) embed.addFields(field("Audience", role));
+        if (role) messageContent += role.toString() + " ";
+        if (interaction.options.getBoolean("ping_here")) messageContent += "@here";
+      } else if (interaction.commandName === "stonehaven-event") {
+        const eventName = interaction.options.getString("event", true);
+        const date = interaction.options.getString("date_time", true);
+        embed.setTitle("📅 " + eventName.slice(0, 240))
+          .setDescription(interaction.options.getString("details", true).slice(0, 4000))
+          .addFields(field("Date & time", date), field("Location", interaction.options.getString("location") || "To be confirmed"))
+          .addFields(field("Host", interaction.user), field("Audience", role || "As announced"));
+        if (role) messageContent += role.toString() + " ";
+        if (interaction.options.getBoolean("ping_here")) messageContent += "@here";
+      } else if (interaction.commandName === "stonehaven-staff-report") {
+        const subject = interaction.options.getUser("subject", true);
+        embed.setTitle("🛡️ Staff Incident Report")
+          .setDescription(interaction.options.getString("incident", true).slice(0, 4000))
+          .addFields(field("Subject", subject), field("Reported by", interaction.user), field("Department", interaction.options.getString("department") || "Not specified"), field("Evidence", interaction.options.getString("evidence") || "No evidence attached"), field("Status", "Pending review"));
+      } else if (interaction.commandName === "stonehaven-department-application") {
+        const applicant = interaction.options.getUser("applicant", true);
+        embed.setTitle("📋 Department Application")
+          .addFields(field("Applicant", applicant), field("Department", interaction.options.getString("department", true)), field("Motivation", interaction.options.getString("motivation", true)), field("Experience", interaction.options.getString("experience", true)), field("Skills", interaction.options.getString("skills", true)), field("Scenario response", interaction.options.getString("scenario") || "Not provided"), field("Review status", "Pending"));
+      } else if (interaction.commandName === "stonehaven-partnership") {
+        const invite = interaction.options.getString("invite", true);
+        if (!/^https?:\/\//i.test(invite)) return interaction.editReply("The invite must be a valid https:// or http:// URL.");
+        embed.setTitle("🤝 Partnership Proposal")
+          .addFields(field("Organisation", interaction.options.getString("organisation", true)), field("Representative", interaction.options.getUser("representative", true)), field("Invite", invite), field("Approximate members", interaction.options.getString("members") || "Not provided"), field("Proposal", interaction.options.getString("proposal", true)), field("Status", "Pending review"));
+      } else if (interaction.commandName === "investigation-case-create") {
+        const subject = interaction.options.getUser("subject", true);
+        embed.setTitle("🔎 CONFIDENTIAL • I&I CASE FILE")
+          .setDescription(interaction.options.getString("summary", true).slice(0, 4000))
+          .addFields(field("Case reference", interaction.options.getString("case_id", true)), field("Subject", subject), field("Case officer", interaction.user), field("Evidence", interaction.options.getString("evidence") || "No evidence attached"), field("Status", "Open • Pending assessment"));
+      }
+      await channel.send({ content: messageContent.trim() || undefined, embeds: [embed], allowedMentions: { parse: [], roles: role ? [role.id] : [] } });
+      return interaction.editReply("Published the completed " + interaction.commandName.replace("stonehaven-", "").replaceAll("-", " ") + " in " + channel.toString() + ".");
+    }
 
     if (interaction.commandName === "stonehaven-publish-formats") {
       const topicFor = name => {
