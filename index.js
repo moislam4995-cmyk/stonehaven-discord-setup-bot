@@ -443,20 +443,23 @@ Violations may result in warnings, restrictions, removal or further disciplinary
 
 *Stonehaven Management • Official Regulations*`;
       const announcement = `# 📢 OFFICIAL ANNOUNCEMENT
+@here
+**AUDIENCE:** <@&ROLE_ID> (replace with the relevant role mention)
+
 **SUBJECT:** [Announcement title]
 
 [Insert the announcement and relevant details here.]
 
-**Effective Date:** [Date]
-**Issued By:** [Authorised personnel]
+**Effective Date:** <t:UNIX_TIMESTAMP:F>
+**Issued By:** <@USER_ID>
 
-> All relevant members should read and follow this announcement.
+> Please read this announcement carefully. Questions should be directed to <#CHANNEL_ID>.
 
 *Stonehaven Management • Official Communication*`;
       const staffReport = `# 📑 STAFF REPORT
-**Reported Individual:** [Username]
-**Reporting Individual:** [Username]
-**Date:** [Date]
+**Reported Individual:** <@USER_ID>
+**Reporting Individual:** <@REPORTER_ID>
+**Date:** <t:UNIX_TIMESTAMP:F>
 **Department:** [Department]
 
 **INCIDENT DETAILS**
@@ -472,7 +475,7 @@ Violations may result in warnings, restrictions, removal or further disciplinary
 
 *Stonehaven • Internal Personnel Record*`;
       const application = `# 📋 DEPARTMENT APPLICATION
-**Applicant:** [Username]
+**Applicant:** <@USER_ID>
 **Desired Department:** [Department]
 
 **1. Why would you like to join?**
@@ -515,7 +518,7 @@ Violations may result in warnings, restrictions, removal or further disciplinary
 *Stonehaven Intelligence • Restricted Record*`;
       const partnership = `# 🤝 PARTNERSHIP ENQUIRY
 **Organisation:** [Community / organisation name]
-**Representative:** [Username]
+**Representative:** <@USER_ID>
 **Invite Link:** [Permanent invite link]
 **Member Count:** [Approximate count]
 
@@ -532,16 +535,21 @@ Violations may result in warnings, restrictions, removal or further disciplinary
 
 *Stonehaven • Community Relations*`;
       const event = `# 📅 EVENT / SESSION ANNOUNCEMENT
+@here
+**EVENT AUDIENCE:** <@&ROLE_ID>
+
 **Event:** [Event name]
-**Date:** [Date]
-**Time:** [Time and timezone]
-**Location:** [Discord / Roblox experience]
-**Host:** [Username]
+**Date:** <t:UNIX_TIMESTAMP:F>
+**Countdown:** <t:UNIX_TIMESTAMP:R>
+**Location:** [Discord channel <#CHANNEL_ID> / Roblox experience]
+**Host:** <@USER_ID>
 
 **DETAILS**
-[Explain the event and any requirements.]
+[Explain the event, requirements and how to attend.]
 
-**Stonehaven Management • Events & Activities*`;
+**REMINDER:** Please react with ✅ to confirm attendance.
+
+*Stonehaven Management • Events & Activities*`;
       const perServer = {
         main: [
           ["welcome", "welcome", `# 🏛️ WELCOME TO STONEHAVEN
@@ -690,7 +698,20 @@ All reviews and records must be handled fairly and confidentially.
               alreadyPublished++;
               continue;
             }
-            await channel.send({ content: content + `\n\n||STONEHAVEN_FORMAT:${marker}||`, allowedMentions: { parse: [] } });
+            const styled = new EmbedBuilder()
+              .setColor(0xC9A45C)
+              .setDescription(content)
+              .setFooter({ text: "STONEHAVEN • OFFICIAL COMMUNICATION" })
+              .setTimestamp();
+            await channel.send({
+              content: content.includes("@here") ? "@here" : "",
+              embeds: [styled],
+              allowedMentions: { parse: [] }
+            });
+            await channel.send({
+              content: "||STONEHAVEN_FORMAT:" + marker + "||",
+              allowedMentions: { parse: [] }
+            });
             messagesSent++;
           } catch (error) { failed++; console.error("Format publish failed:", guild.name, channelName, error); }
         }
