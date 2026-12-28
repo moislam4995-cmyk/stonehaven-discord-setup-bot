@@ -58,6 +58,12 @@ const adminAccessCommand = new SlashCommandBuilder()
   .setName("stonehaven-admin-access")
   .setDescription("Set private FA and PSA channel permissions in Stonehaven Administration")
   .setDefaultMemberPermissions(null);
+const channelPermissionsCommand = new SlashCommandBuilder()
+  .setName("stonehaven-channel-permissions")
+  .setDescription("Configure every category and channel using Stonehaven Discord roles")
+  .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
+    .addChoices(...choices.map(([value,name]) => ({ name, value }))))
+  .setDefaultMemberPermissions(null);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -72,7 +78,8 @@ const commandAccess = {
   "stonehaven-display-main-roles": { main: "Chairman of the Board" },
   "stonehaven-setup-channels": { all: "Chairman of the Board" },
   "stonehaven-remove-user-roles": { all: "Chairman of the Board" },
-  "stonehaven-admin-access": { admin: "Chairman of the Board" }
+  "stonehaven-admin-access": { admin: "Chairman of the Board" },
+  "stonehaven-channel-permissions": { all: "Chairman of the Board" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -143,7 +150,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), channelPermissionsCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -154,7 +161,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -193,6 +200,136 @@ client.on("interactionCreate", async interaction => {
         `Founder reset finished in **${guild.name}**. Deleted ${channelsDeleted} channels/categories and ${rolesDeleted} roles. ` +
         `Skipped/failed: ${channelsFailed} channels and ${rolesFailed} roles. Discord's @everyone role and managed/integration roles cannot be deleted; roles above the bot are not manageable.`
       );
+    }
+
+    if (interaction.commandName === "stonehaven-channel-permissions") {
+      const key = interaction.options.getString("server", true);
+      const expectedName = choices.find(([value]) => value === key)?.[1];
+      if (interaction.guild.name !== expectedName) throw new Error(`Run this in **${expectedName}** and select the matching server.`);
+      const guild = interaction.guild;
+      await guild.roles.fetch();
+      await guild.channels.fetch();
+      const me = await guild.members.fetchMe();
+      const rankRoles = ranks.map(name => guild.roles.cache.find(role => role.name === name)).filter(Boolean);
+      const seniorRankNames = ranks.slice(ranks.indexOf("Deputy Facility Director"));
+      const seniorRoles = seniorRankNames.map(name => guild.roles.cache.find(role => role.name === name)).filter(Boolean);
+      const botOverwrite = { id: me.id, allow: ["ViewChannel","ReadMessageHistory","SendMessages","ManageChannels","ManageRoles","Connect","Speak"] };
+      const deptCodes = key === "main" ? ["PSA","I&I","FA","CR","EAT","FC","SSD","C&M"] :
+        key === "admin" ? ["PSA","FA"] :
+        key === "intelligence" ? ["I&I"] :
+        key === "headquarters" ? ["CR","EAT","FC","C&M"] : ["SSD"];
+      const deptRoles = Object.fromEntries(deptCodes.map(code => [code,
+        guild.roles.cache.filter(role => role.name.startsWith(code + " ")).map(role => role)
+      ]));
+      const allDeptRoles = [...new Map(Object.values(deptRoles).flat().map(role => [role.id, role])).values()];
+      const roleOverwrites = (roles, allow, deny = []) => roles.map(role => ({
+        id: role.id, ...(allow.length ? { allow } : {}), ...(deny.length ? { deny } : {})
+      }));
+      const rankAllow = ["ViewChannel","ReadMessageHistory","SendMessages","Connect","Speak"];
+      const rankReadOnly = ["ViewChannel","ReadMessageHistory"];
+      const deptAllow = ["ViewChannel","ReadMessageHistory","SendMessages","Connect","Speak"];
+      const seniorReadOnly = ["ViewChannel","ReadMessageHistory"];
+      const rules = {
+        main: {
+          "━━ INFORMATION": { everyone: "read", ranks: "read" },
+          "━━ IMPORTANT ANNOUNCEMENTS": { everyone: "read", ranks: "read", senior: "write" },
+          "━━ COMMUNITY": { everyone: "write" },
+          "━━ SUPPORT & ASSISTANCE": { everyone: "write" },
+          "━━ FACILITY OPERATIONS": { everyone: "read", ranks: "write" },
+          "━━ SHIFTS & TRAINING": { everyone: "read", ranks: "write" },
+          "━━ EVENTS & ACTIVITIES": { everyone: "read", ranks: "write" },
+          "━━ MEDIA & PUBLIC RELATIONS": { everyone: "read", ranks: "write" },
+          "━━ STAFF INFORMATION": { ranks: "read" },
+          "━━ STAFF COMMUNICATIONS": { ranks: "write" },
+          "━━ MANAGEMENT": { senior: "write" },
+          "━━ VOICE CHANNELS": { everyone: "write", ranks: "write" },
+          "━━ SERVER RECORDS": { everyone: "read" },
+          "━━ DEPARTMENT INFORMATION": { everyone: "read", departments: "read" }
+        },
+        admin: {
+          "━━ INFORMATION": { everyone: "read", ranks: "read" },
+          "━━ ADMINISTRATION ANNOUNCEMENTS": { ranks: "read", senior: "write" },
+          "━━ PERSONNEL SUPPORT AGENCY": { departments: "write", only: "PSA" },
+          "━━ FACILITY ADMINISTRATION": { departments: "write", only: "FA" },
+          "━━ RECRUITMENT & APPLICATIONS": { ranks: "read", senior: "write" },
+          "━━ STAFF OPERATIONS": { ranks: "write" },
+          "━━ LEADERSHIP": { senior: "write", departments: "read" },
+          "━━ RECORDS & VOICE": { senior: "write" }
+        },
+        intelligence: {
+          "━━ INTELLIGENCE INFORMATION": { departments: "read", only: "I&I" },
+          "━━ COMMAND": { departments: "write", only: "I&I", senior: "read" },
+          "━━ INTELLIGENCE OPERATIONS": { departments: "write", only: "I&I" },
+          "━━ INVESTIGATIONS": { departments: "write", only: "I&I" },
+          "━━ EVIDENCE MANAGEMENT": { departments: "write", only: "I&I" },
+          "━━ PERSONNEL": { departments: "write", only: "I&I" },
+          "━━ TRAINING": { departments: "write", only: "I&I" },
+          "━━ RECORDS & VOICE": { departments: "write", only: "I&I", senior: "read" }
+        },
+        headquarters: {
+          "━━ HEADQUARTERS INFORMATION": { departments: "read" },
+          "━━ DEPARTMENT LEADERSHIP": { departments: "write", senior: "read" },
+          "━━ COMMUNITY RELATIONS": { departments: "write", only: "CR" },
+          "━━ EVENTS & ACTIVITIES TEAM": { departments: "write", only: "EAT" },
+          "━━ FACILITY COMMAND": { departments: "write", only: "FC" },
+          "━━ COMMUNICATIONS & MEDIA": { departments: "write", only: "C&M" },
+          "━━ SHARED OPERATIONS": { departments: "write" },
+          "━━ VOICE CHANNELS": { departments: "write" }
+        },
+        standards: {
+          "━━ STANDARDS INFORMATION": { departments: "read", only: "SSD" },
+          "━━ SSD LEADERSHIP": { departments: "write", only: "SSD", senior: "read" },
+          "━━ STAFF CONDUCT": { departments: "write", only: "SSD" },
+          "━━ INVESTIGATIONS": { departments: "write", only: "SSD" },
+          "━━ COMPLIANCE": { departments: "write", only: "SSD" },
+          "━━ PERSONNEL STANDARDS": { departments: "write", only: "SSD" },
+          "━━ RECORDS": { departments: "write", only: "SSD", senior: "read" },
+          "━━ VOICE CHANNELS": { departments: "write", only: "SSD" }
+        }
+      };
+      const categoryRules = rules[key] || {};
+      let categoriesConfigured = 0;
+      let channelsConfigured = 0;
+      const missingCategories = [];
+      const unknownCategories = [];
+      for (const category of guild.channels.cache.filter(ch => ch.type === 4).values()) {
+        const rule = categoryRules[category.name];
+        if (!rule) {
+          unknownCategories.push(category.name);
+          continue;
+        }
+        const overwrites = [{ id: guild.id, deny: ["ViewChannel"] }];
+        if (rule.everyone === "read") overwrites.push({ id: guild.id, allow: rankReadOnly });
+        if (rule.everyone === "write") overwrites.push({ id: guild.id, allow: rankAllow });
+        if (rule.ranks === "read") overwrites.push(...roleOverwrites(rankRoles, rankReadOnly));
+        if (rule.ranks === "write") overwrites.push(...roleOverwrites(rankRoles, rankAllow));
+        if (rule.senior === "read") overwrites.push(...roleOverwrites(seniorRoles, seniorReadOnly));
+        if (rule.senior === "write") overwrites.push(...roleOverwrites(seniorRoles, rankAllow));
+        if (rule.departments) {
+          const selectedCodes = rule.only ? [rule.only] : deptCodes;
+          const selectedRoles = selectedCodes.flatMap(code => deptRoles[code] || []);
+          overwrites.push(...roleOverwrites(selectedRoles, rule.departments === "read" ? rankReadOnly : deptAllow));
+        }
+        if (key === "main" && rule.departments === "read") {
+          overwrites.push(...roleOverwrites(allDeptRoles, rankReadOnly));
+        }
+        overwrites.push(botOverwrite);
+        await category.permissionOverwrites.set(overwrites, "Apply Stonehaven Discord-role channel permissions");
+        categoriesConfigured++;
+        // Remove per-channel overrides so each channel inherits its category policy.
+        for (const channel of guild.channels.cache.filter(ch => ch.parentId === category.id).values()) {
+          await channel.permissionOverwrites.set([], "Inherit Stonehaven category permissions");
+          channelsConfigured++;
+        }
+      }
+      for (const [categoryName] of (require("./templates").channelGroups[key] || []).map(group => [group[0]])) {
+        if (!guild.channels.cache.some(ch => ch.type === 4 && ch.name === categoryName)) missingCategories.push(categoryName);
+      }
+      let reply = `Applied Discord-role permissions in **${expectedName}**: ${categoriesConfigured} categories and ${channelsConfigured} child channels now inherit those settings.`;
+      if (missingCategories.length) reply += ` Missing categories: ${missingCategories.join(", ")}.`;
+      if (unknownCategories.length) reply += ` Unrecognised categories were left unchanged: ${unknownCategories.join(", ")}.`;
+      reply += " The server owner retains Discord's built-in owner access. No Administrator permission was granted.";
+      return interaction.editReply(reply);
     }
 
     if (interaction.commandName === "stonehaven-admin-access") {
