@@ -96,8 +96,9 @@ function commandAccessError(interaction) {
   const serverKey = serverNames[interaction.guild?.name];
   if (!serverKey) return "This command can only be used in an official Stonehaven server.";
 
-  // The two principals are global owners and bypass rank and department checks.
-  if (ownerRanks.some(name => interaction.member.roles.cache.some(role => role.name === name))) return null;
+  // The Discord server owner and the two principals bypass rank and department checks.
+  if (interaction.guild?.ownerId === interaction.user.id ||
+      ownerRanks.some(name => interaction.member.roles.cache.some(role => role.name === name))) return null;
 
   const department = departmentForCommand(interaction.commandName);
   if (department) {
@@ -150,7 +151,8 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
-    if (!isFounder) return interaction.reply({ content: "This command is restricted to **Founder & Principal** only. Co-Founder & Principal cannot use it.", ephemeral: true });
+    const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
+    if (!isFounder && !isServerOwner) return interaction.reply({ content: "This command is restricted to **Founder & Principal** or the Discord server owner.", ephemeral: true });
   } else {
     const accessError = commandAccessError(interaction);
     if (accessError) return interaction.reply({ content: accessError, ephemeral: true });
