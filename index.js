@@ -484,10 +484,10 @@ Join our official Main Server and contact our team to discuss a potential partne
       if (!channel.isTextBased?.() || typeof channel.send !== "function") {
         return interaction.editReply("Please select a text channel where the bot can send messages.");
       }
-      const field = (name, value, inline = false) => ({ name, value: String(value || "Not provided").slice(0, 1024), inline });
+      const field = (name, value, inline = false) => ({ name, value: (value && typeof value.toString === "function" ? value.toString() : String(value || "Not provided")).slice(0, 1024), inline });
       const embed = new EmbedBuilder().setColor(0xC9A45C).setTimestamp().setFooter({ text: "STONEHAVEN • OFFICIAL RECORD" });
       let messageContent = "";
-      const role = interaction.options.getRole("audience");
+      const role = ["stonehaven-announce", "stonehaven-event"].includes(interaction.commandName) ? interaction.options.getRole("audience") : null;
       if (interaction.commandName === "stonehaven-announce") {
         const title = interaction.options.getString("title", true);
         const details = interaction.options.getString("details", true);
@@ -526,7 +526,7 @@ Join our official Main Server and contact our team to discuss a potential partne
           .setDescription(interaction.options.getString("summary", true).slice(0, 4000))
           .addFields(field("Case reference", interaction.options.getString("case_id", true)), field("Subject", subject), field("Case officer", interaction.user), field("Evidence", interaction.options.getString("evidence") || "No evidence attached"), field("Status", "Open • Pending assessment"));
       }
-      await channel.send({ content: messageContent.trim() || undefined, embeds: [embed], allowedMentions: { parse: [], roles: role ? [role.id] : [] } });
+      await channel.send({ content: messageContent.trim() || undefined, embeds: [embed], allowedMentions: { parse: interaction.options.getBoolean("ping_here") ? ["here"] : [], roles: role ? [role.id] : [] } });
       return interaction.editReply("Published the completed " + interaction.commandName.replace("stonehaven-", "").replaceAll("-", " ") + " in " + channel.toString() + ".");
     }
 
