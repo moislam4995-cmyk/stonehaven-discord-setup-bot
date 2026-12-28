@@ -19,6 +19,12 @@ const command = new SlashCommandBuilder()
   .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
+const roleSetupCommand = new SlashCommandBuilder()
+  .setName("stonehaven-setup-roles")
+  .setDescription("Create any missing Stonehaven roles in this server")
+  .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
+    .addChoices(...choices.map(([value,name]) => ({ name, value }))))
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
 const displayCommand = new SlashCommandBuilder()
   .setName("stonehaven-display-main-roles")
   .setDescription("Show Stonehaven main-server roles separately in the member list")
@@ -52,12 +58,12 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), displayCommand.toJSON(), channelCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
 client.on("interactionCreate", async interaction => {
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-display-main-roles", "stonehaven-setup-channels"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-display-main-roles", "stonehaven-setup-channels"].includes(interaction.commandName)) return;
   const neededPermission = interaction.commandName === "stonehaven-setup-channels" ? PermissionFlagsBits.ManageChannels : PermissionFlagsBits.ManageRoles;
   if (!interaction.memberPermissions?.has(neededPermission)) {
     return interaction.reply({ content: interaction.commandName === "stonehaven-setup-channels" ? "You need Manage Channels." : "You need Manage Roles.", ephemeral: true });
@@ -65,6 +71,40 @@ client.on("interactionCreate", async interaction => {
 
   await interaction.deferReply({ ephemeral: true });
   try {
+    if (interaction.commandName === "stonehaven-setup-roles") {
+      const key = interaction.options.getString("server", true);
+      const names = [...new Set(rolesFor(key))].filter(name => name !== "Bot");
+      const guild = interaction.guild;
+      let created = 0;
+      let skipped = 0;
+      const failed = [];
+      for (const name of names) {
+        if (guild.roles.cache.some(role => role.name === name)) {
+          skipped++;
+          continue;
+        }
+        try {
+          const isExecutive = ["Founder & Principal", "Co-Founder & Principal", "Chairman of the Board", "Vice Chairman of the Board"].includes(name);
+          await guild.roles.create({
+            name,
+            color: isExecutive ? 0xC9A45C : 0xFFFFFF,
+            hoist: false,
+            mentionable: false,
+            permissions: [],
+            reason: "Stonehaven role setup"
+          });
+          created++;
+        } catch (error) {
+          failed.push(name);
+          console.error(`Could not create role "${name}":`, error);
+        }
+      }
+      let message = `Role setup complete for ${choices.find(([value]) => value === key)?.[1]}. Created ${created} roles; skipped ${skipped} roles that already existed.`;
+      if (failed.length) message += ` Failed to create ${failed.length}: ${failed.slice(0, 20).join(", ")}.`;
+      message += " Run /stonehaven-order-roles next to arrange the hierarchy.";
+      return interaction.editReply(message);
+    }
+
     if (interaction.commandName === "stonehaven-setup-channels") {
       const key = interaction.options.getString("server", true);
       const groups = channelGroups[key];
