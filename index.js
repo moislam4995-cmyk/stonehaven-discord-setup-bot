@@ -196,6 +196,26 @@ const sessionEndCommand = new SlashCommandBuilder().setName("stonehaven-session-
   .addStringOption(o => o.setName("result").setDescription("Session outcome").setRequired(true).addChoices({name:"Completed",value:"Completed"},{name:"Cancelled",value:"Cancelled"}))
   .addStringOption(o => o.setName("notes").setDescription("Attendance, outcome or cancellation reason").setRequired(false)).setDefaultMemberPermissions(null);
 
+const sessionPhaseCommand = new SlashCommandBuilder().setName("stonehaven-session-phase").setDescription("Update the current phase of an official session")
+  .addChannelOption(o=>o.setName("channel").setDescription("Session announcement channel").setRequired(true))
+  .addStringOption(o=>o.setName("message_id").setDescription("Official session message ID").setRequired(true))
+  .addStringOption(o=>o.setName("phase").setDescription("Current session phase").setRequired(true).addChoices({name:"Briefing",value:"Briefing"},{name:"Training",value:"Training"},{name:"Practical",value:"Practical"},{name:"Evaluation",value:"Evaluation"},{name:"Debrief",value:"Debrief"}))
+  .addStringOption(o=>o.setName("notes").setDescription("Optional phase instructions").setRequired(false)).setDefaultMemberPermissions(null);
+const sessionAttendanceCommand = new SlashCommandBuilder().setName("stonehaven-session-attendance").setDescription("Record a member's attendance on an official session")
+  .addChannelOption(o=>o.setName("channel").setDescription("Session announcement channel").setRequired(true))
+  .addStringOption(o=>o.setName("message_id").setDescription("Official session message ID").setRequired(true))
+  .addUserOption(o=>o.setName("member").setDescription("Member to record").setRequired(true))
+  .addStringOption(o=>o.setName("status").setDescription("Attendance status").setRequired(true).addChoices({name:"Present",value:"Present"},{name:"Absent",value:"Absent"},{name:"Excused",value:"Excused"},{name:"Reserved",value:"Reserved"})).setDefaultMemberPermissions(null);
+const sessionResultCommand = new SlashCommandBuilder().setName("stonehaven-session-result").setDescription("Record a member's official session result")
+  .addChannelOption(o=>o.setName("channel").setDescription("Session announcement channel").setRequired(true))
+  .addStringOption(o=>o.setName("message_id").setDescription("Official session message ID").setRequired(true))
+  .addUserOption(o=>o.setName("member").setDescription("Member being assessed").setRequired(true))
+  .addStringOption(o=>o.setName("result").setDescription("Assessment result").setRequired(true).addChoices({name:"Passed",value:"Passed"},{name:"Failed",value:"Failed"},{name:"Pending",value:"Pending"}))
+  .addStringOption(o=>o.setName("notes").setDescription("Optional assessor feedback").setRequired(false)).setDefaultMemberPermissions(null);
+const sessionRosterCommand = new SlashCommandBuilder().setName("stonehaven-session-roster").setDescription("View the attendance and results recorded for a session")
+  .addChannelOption(o=>o.setName("channel").setDescription("Session announcement channel").setRequired(true))
+  .addStringOption(o=>o.setName("message_id").setDescription("Official session message ID").setRequired(true)).setDefaultMemberPermissions(null);
+
 const channelPermissionsCommand = new SlashCommandBuilder()
   .setName("stonehaven-channel-permissions")
   .setDescription("Configure every category and channel using Stonehaven Discord roles")
@@ -231,7 +251,11 @@ const commandAccess = {
   "moderation-search": { admin: "Prison Inspector" },
   "stonehaven-session-host": { main: "Commander" },
   "stonehaven-session-update": { main: "Commander" },
-  "stonehaven-session-end": { main: "Commander" }
+  "stonehaven-session-end": { main: "Commander" },
+  "stonehaven-session-phase": { main: "Commander" },
+  "stonehaven-session-attendance": { main: "Commander" },
+  "stonehaven-session-result": { main: "Commander" },
+  "stonehaven-session-roster": { main: "Commander" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -303,7 +327,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -369,7 +393,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -424,6 +448,36 @@ client.on("interactionCreate", async interaction => {
       const content=[audience?audience.toString():"",cohost?"Co-host: "+cohost.toString():""].filter(Boolean).join(" ");
       const post=await channel.send({content:content||undefined,embeds:[embed],allowedMentions:{roles:audience?[audience.id]:[],users:cohost?[cohost.id]:[]}});
       return interaction.editReply("Session scheduled. Message ID: **"+post.id+"**. Announcement: "+post.url);
+    }
+    if (["stonehaven-session-phase","stonehaven-session-attendance","stonehaven-session-result","stonehaven-session-roster"].includes(interaction.commandName)) {
+      const channel=interaction.options.getChannel("channel",true), id=interaction.options.getString("message_id",true);
+      if (!channel.isTextBased?.() || !channel.messages?.fetch) return interaction.editReply("Choose the text channel containing the official session post.");
+      const post=await channel.messages.fetch(id).catch(()=>null);
+      if (!post || post.author.id!==client.user.id || !post.embeds[0]?.footer?.text?.includes("OFFICIAL SESSION")) return interaction.editReply("No Stonehaven official session was found with that message ID.");
+      const old=post.embeds[0], fields=(old.fields||[]).map(x=>({name:x.name,value:x.value,inline:x.inline}));
+      const put=(name,value)=>{const x=fields.find(y=>y.name===name);if(x)x.value=value;else fields.push({name,value,inline:false});};
+      if (interaction.commandName==="stonehaven-session-phase") {
+        const phase=interaction.options.getString("phase",true), notes=interaction.options.getString("notes");
+        put("Current phase",phase+(notes?"\n"+notes:"")); put("Phase updated by",interaction.user.tag);
+        await post.edit({embeds:[EmbedBuilder.from(old).setFields(fields).setTimestamp()]});
+        return interaction.editReply("Session phase updated to **"+phase+"**: "+post.url);
+      }
+      if (interaction.commandName==="stonehaven-session-attendance" || interaction.commandName==="stonehaven-session-result") {
+        const member=interaction.options.getUser("member",true);
+        if (interaction.commandName==="stonehaven-session-attendance") {
+          const status=interaction.options.getString("status",true);
+          put("Attendance • "+member.id,member.toString()+" — **"+status+"**");
+          await post.edit({embeds:[EmbedBuilder.from(old).setFields(fields).setTimestamp()]});
+          return interaction.editReply("Recorded **"+status+"** attendance for "+member.tag+".");
+        }
+        const result=interaction.options.getString("result",true), notes=interaction.options.getString("notes");
+        put("Result • "+member.id,member.toString()+" — **"+result+"**"+(notes?"\n"+notes:""));
+        await post.edit({embeds:[EmbedBuilder.from(old).setFields(fields).setTimestamp()]});
+        return interaction.editReply("Recorded **"+result+"** for "+member.tag+".");
+      }
+      const records=fields.filter(x=>x.name.startsWith("Attendance • ")||x.name.startsWith("Result • "));
+      const phase=fields.find(x=>x.name==="Current phase");
+      return interaction.editReply("**Session roster**"+(phase?"\nCurrent phase: **"+phase.value+"**":"")+(records.length?"\n\n"+records.map(x=>"**"+x.name.split(" • ")[0]+"** — "+x.value).join("\n"):"\n\nNo attendance or results have been recorded yet.")+"\n\n"+post.url);
     }
     if (interaction.commandName === "stonehaven-session-update" || interaction.commandName === "stonehaven-session-end") {
       const channel=interaction.options.getChannel("channel",true), id=interaction.options.getString("message_id",true);
