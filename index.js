@@ -19,6 +19,10 @@ const command = new SlashCommandBuilder()
   .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
+const displayCommand = new SlashCommandBuilder()
+  .setName("stonehaven-display-main-roles")
+  .setDescription("Show Stonehaven main-server roles separately in the member list")
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -41,18 +45,44 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), displayCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
 client.on("interactionCreate", async interaction => {
-  if (!interaction.isChatInputCommand() || interaction.commandName !== "stonehaven-order-roles") return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-display-main-roles"].includes(interaction.commandName)) return;
   if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles)) {
     return interaction.reply({ content: "You need Manage Roles.", ephemeral: true });
   }
 
   await interaction.deferReply({ ephemeral: true });
   try {
+    if (interaction.commandName === "stonehaven-display-main-roles") {
+      const guild = interaction.guild;
+      const names = [...new Set(rolesFor("main"))].filter(name => name !== "Bot");
+      const targets = names
+        .map(name => guild.roles.cache.find(role => role.name === name))
+        .filter(role => role && role.editable && !role.hoist);
+      if (!targets.length) {
+        return interaction.editReply("All editable Stonehaven main-server roles are already set to display separately, or no matching roles were found.");
+      }
+      let updated = 0;
+      const failed = [];
+      for (let i = 0; i < targets.length; i += 8) {
+        const batch = targets.slice(i, i + 8);
+        const results = await Promise.allSettled(batch.map(role =>
+          role.edit({ hoist: true, reason: "Display Stonehaven main-server roles separately" })
+        ));
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") updated++;
+          else failed.push(batch[index].name);
+        });
+      }
+      let message = `Done. Enabled separate member-list display for ${updated} main-server roles.`;
+      if (failed.length) message += ` Failed for ${failed.length}: ${failed.join(", ")}.`;
+      return interaction.editReply(message);
+    }
+
     const key = interaction.options.getString("server", true);
     const guild = interaction.guild;
     const me = await guild.members.fetchMe();
