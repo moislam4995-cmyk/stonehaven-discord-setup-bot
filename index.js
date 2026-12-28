@@ -25,9 +25,10 @@ const displayCommand = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
 const channelCommand = new SlashCommandBuilder()
   .setName("stonehaven-setup-channels")
-  .setDescription("Create the Stonehaven categories and channels in this server")
+  .setDescription("DELETE all existing channels, then create the selected Stonehaven layout")
   .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
+  .addBooleanOption(o => o.setName("confirm_delete_all").setDescription("Confirm permanent deletion of every channel in this server").setRequired(true))
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -68,7 +69,19 @@ client.on("interactionCreate", async interaction => {
       const key = interaction.options.getString("server", true);
       const groups = channelGroups[key];
       if (!groups) throw new Error("Unknown server selection.");
+      if (!interaction.options.getBoolean("confirm_delete_all", true)) {
+        return interaction.editReply("Cancelled. No channels were deleted or created.");
+      }
       const guild = interaction.guild;
+      const existingChannels = await guild.channels.fetch();
+      const channelsToDelete = [...existingChannels.values()].filter(Boolean);
+      let deleted = 0;
+      // Delete child channels before categories to avoid leaving the old layout behind.
+      channelsToDelete.sort((a, b) => Number(a.type === 4) - Number(b.type === 4));
+      for (const channel of channelsToDelete) {
+        await channel.delete("Stonehaven full channel reset before rebuilding layout");
+        deleted++;
+      }
       let categoriesCreated = 0;
       let channelsCreated = 0;
       let skipped = 0;
@@ -94,7 +107,7 @@ client.on("interactionCreate", async interaction => {
           channelsCreated++;
         }
       }
-      return interaction.editReply(`Channel setup complete for ${choices.find(([value]) => value === key)?.[1]}. Created ${categoriesCreated} categories and ${channelsCreated} channels. Skipped ${skipped} existing items.`);
+      return interaction.editReply(`Full reset complete for ${choices.find(([value]) => value === key)?.[1]}. Deleted ${deleted} existing channels, then created ${categoriesCreated} categories and ${channelsCreated} channels. Skipped ${skipped} existing items.`);
     }
 
     if (interaction.commandName === "stonehaven-display-main-roles") {
