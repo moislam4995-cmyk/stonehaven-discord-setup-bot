@@ -1,6 +1,6 @@
 require("dotenv").config();
 const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
-const { ranks, rolesFor } = require("./templates");
+const { ranks, rolesFor, channelGroups } = require("./templates");
 
 const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.CLIENT_ID;
@@ -23,6 +23,12 @@ const displayCommand = new SlashCommandBuilder()
   .setName("stonehaven-display-main-roles")
   .setDescription("Show Stonehaven main-server roles separately in the member list")
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
+const channelCommand = new SlashCommandBuilder()
+  .setName("stonehaven-setup-channels")
+  .setDescription("Create the Stonehaven categories and channels in this server")
+  .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
+    .addChoices(...choices.map(([value,name]) => ({ name, value }))))
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -45,18 +51,52 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), displayCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), displayCommand.toJSON(), channelCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
 client.on("interactionCreate", async interaction => {
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-display-main-roles"].includes(interaction.commandName)) return;
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles)) {
-    return interaction.reply({ content: "You need Manage Roles.", ephemeral: true });
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-display-main-roles", "stonehaven-setup-channels"].includes(interaction.commandName)) return;
+  const neededPermission = interaction.commandName === "stonehaven-setup-channels" ? PermissionFlagsBits.ManageChannels : PermissionFlagsBits.ManageRoles;
+  if (!interaction.memberPermissions?.has(neededPermission)) {
+    return interaction.reply({ content: interaction.commandName === "stonehaven-setup-channels" ? "You need Manage Channels." : "You need Manage Roles.", ephemeral: true });
   }
 
   await interaction.deferReply({ ephemeral: true });
   try {
+    if (interaction.commandName === "stonehaven-setup-channels") {
+      const key = interaction.options.getString("server", true);
+      const groups = channelGroups[key];
+      if (!groups) throw new Error("Unknown server selection.");
+      const guild = interaction.guild;
+      let categoriesCreated = 0;
+      let channelsCreated = 0;
+      let skipped = 0;
+      for (const group of groups) {
+        const [categoryName, ...channelNames] = group;
+        let category = guild.channels.cache.find(c => c.type === 4 && c.name === categoryName);
+        if (!category) {
+          category = await guild.channels.create({ name: categoryName, type: 4, reason: "Stonehaven channel setup" });
+          categoriesCreated++;
+        } else {
+          skipped++;
+        }
+        for (const channelName of channelNames) {
+          const isVoice = channelName !== channelName.toLowerCase();
+          const existing = guild.channels.cache.find(c => c.parentId === category.id && c.name === channelName);
+          if (existing) { skipped++; continue; }
+          await guild.channels.create({
+            name: channelName,
+            type: isVoice ? 2 : 0,
+            parent: category.id,
+            reason: "Stonehaven channel setup"
+          });
+          channelsCreated++;
+        }
+      }
+      return interaction.editReply(`Channel setup complete for ${choices.find(([value]) => value === key)?.[1]}. Created ${categoriesCreated} categories and ${channelsCreated} channels. Skipped ${skipped} existing items.`);
+    }
+
     if (interaction.commandName === "stonehaven-display-main-roles") {
       const guild = interaction.guild;
       const names = [...new Set(rolesFor("main"))].filter(name => name !== "Bot");
