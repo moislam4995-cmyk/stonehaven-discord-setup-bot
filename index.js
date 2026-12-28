@@ -249,8 +249,8 @@ client.on("interactionCreate", async interaction => {
         admin: {
           "━━ INFORMATION": { everyone: "read", ranks: "read" },
           "━━ ADMINISTRATION ANNOUNCEMENTS": { ranks: "read", senior: "write" },
-          "━━ PERSONNEL SUPPORT AGENCY": { departments: "write", only: "PSA" },
-          "━━ FACILITY ADMINISTRATION": { departments: "write", only: "FA" },
+          "━━ PERSONNEL SUPPORT AGENCY": { departments: "write", only: "PSA", senior: "read" },
+          "━━ FACILITY ADMINISTRATION": { departments: "write", only: "FA", senior: "read" },
           "━━ RECRUITMENT & APPLICATIONS": { ranks: "read", senior: "write" },
           "━━ STAFF OPERATIONS": { ranks: "write" },
           "━━ LEADERSHIP": { senior: "write", departments: "read" },
@@ -298,20 +298,32 @@ client.on("interactionCreate", async interaction => {
           unknownCategories.push(category.name);
           continue;
         }
-        const overwrites = [{ id: guild.id, deny: ["ViewChannel"] }];
-        if (rule.everyone === "read") overwrites.push({ id: guild.id, allow: rankReadOnly });
-        if (rule.everyone === "write") overwrites.push({ id: guild.id, allow: rankAllow });
-        if (rule.ranks === "read") overwrites.push(...roleOverwrites(rankRoles, rankReadOnly));
-        if (rule.ranks === "write") overwrites.push(...roleOverwrites(rankRoles, rankAllow));
-        if (rule.senior === "read") overwrites.push(...roleOverwrites(seniorRoles, seniorReadOnly));
-        if (rule.senior === "write") overwrites.push(...roleOverwrites(seniorRoles, rankAllow));
+        const everyoneAllow = rule.everyone === "write" ? rankAllow :
+          rule.everyone === "read" ? rankReadOnly : [];
+        const overwrites = [{
+          id: guild.id,
+          ...(everyoneAllow.length ? { allow: everyoneAllow } : { deny: ["ViewChannel"] })
+        }];
+        const rolePermissionMap = new Map();
+        const addRolePermissions = (roles, permissions) => {
+          for (const role of roles) {
+            const existing = rolePermissionMap.get(role.id) || new Set();
+            for (const permission of permissions) existing.add(permission);
+            rolePermissionMap.set(role.id, existing);
+          }
+        };
+        if (rule.ranks === "read") addRolePermissions(rankRoles, rankReadOnly);
+        if (rule.ranks === "write") addRolePermissions(rankRoles, rankAllow);
+        if (rule.senior === "read") addRolePermissions(seniorRoles, seniorReadOnly);
+        if (rule.senior === "write") addRolePermissions(seniorRoles, rankAllow);
         if (rule.departments) {
           const selectedCodes = rule.only ? [rule.only] : deptCodes;
           const selectedRoles = selectedCodes.flatMap(code => deptRoles[code] || []);
-          overwrites.push(...roleOverwrites(selectedRoles, rule.departments === "read" ? rankReadOnly : deptAllow));
+          addRolePermissions(selectedRoles, rule.departments === "read" ? rankReadOnly : deptAllow);
         }
-        if (key === "main" && rule.departments === "read") {
-          overwrites.push(...roleOverwrites(allDeptRoles, rankReadOnly));
+        if (key === "main" && rule.departments === "read") addRolePermissions(allDeptRoles, rankReadOnly);
+        for (const [roleId, permissions] of rolePermissionMap) {
+          overwrites.push({ id: roleId, allow: [...permissions] });
         }
         overwrites.push(botOverwrite);
         await category.permissionOverwrites.set(overwrites, "Apply Stonehaven Discord-role channel permissions");
@@ -322,7 +334,7 @@ client.on("interactionCreate", async interaction => {
           channelsConfigured++;
         }
       }
-      for (const [categoryName] of (require("./templates").channelGroups[key] || []).map(group => [group[0]])) {
+      for (const [categoryName] of (channelGroups[key] || []).map(group => [group[0]])) {
         if (!guild.channels.cache.some(ch => ch.type === 4 && ch.name === categoryName)) missingCategories.push(categoryName);
       }
       let reply = `Applied Discord-role permissions in **${expectedName}**: ${categoriesConfigured} categories and ${channelsConfigured} child channels now inherit those settings.`;
