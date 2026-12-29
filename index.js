@@ -235,6 +235,38 @@ const channelPermissionsCommand = new SlashCommandBuilder()
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
   .setDefaultMemberPermissions(null);
 
+const departmentAppointmentCommand = new SlashCommandBuilder()
+  .setName("stonehaven-department-appointment")
+  .setDescription("Appoint or remove a member from a Stonehaven department")
+  .addUserOption(o => o.setName("member").setDescription("Staff member").setRequired(true))
+  .addStringOption(o => o.setName("department").setDescription("Department").setRequired(true).addChoices(
+    { name: "Personnel Support Agency (PSA)", value: "PSA" },
+    { name: "Intelligence & Investigations (I&I)", value: "I&I" },
+    { name: "Facility Administration (FA)", value: "FA" },
+    { name: "Community Relations (CR)", value: "CR" },
+    { name: "Events & Activities Team (EAT)", value: "EAT" },
+    { name: "Facility Command (FC)", value: "FC" },
+    { name: "Staff Standards Department (SSD)", value: "SSD" },
+    { name: "Communications & Media (C&M)", value: "C&M" }
+  ))
+  .addStringOption(o => o.setName("position").setDescription("Department appointment").setRequired(true).addChoices(
+    { name: "Director", value: "Director" },
+    { name: "Co-Director", value: "Co-Director" },
+    { name: "Deputy Director", value: "Deputy Director" },
+    { name: "Assistant Director", value: "Assistant Director" },
+    { name: "Department Executive", value: "Department Executive" },
+    { name: "Senior Department Staff", value: "Senior Department Staff" },
+    { name: "Department Staff", value: "Department Staff" },
+    { name: "Junior Department Staff", value: "Junior Department Staff" },
+    { name: "Department Trainee", value: "Department Trainee" },
+    { name: "Department Member", value: "Department Member" }
+  ))
+  .addStringOption(o => o.setName("action").setDescription("Appointment action").setRequired(true).addChoices(
+    { name: "Appoint", value: "appoint" },
+    { name: "Remove", value: "remove" }
+  ))
+  .setDefaultMemberPermissions(null);
+
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 
 const ownerRanks = ["Co-Founder & Principal", "Founder & Principal"];
@@ -268,7 +300,8 @@ const commandAccess = {
   "stonehaven-session-attendance": { main: "Commander" },
   "stonehaven-session-result": { main: "Commander" },
   "stonehaven-session-roster": { main: "Commander" },
-  "stonehaven-session-staff": { main: "Commander" }
+  "stonehaven-session-staff": { main: "Commander" },
+  "stonehaven-department-appointment": { all: "Deputy Facility Director" }
 };
 
 function memberHasRank(member, minimumRank) {
@@ -341,7 +374,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -407,7 +440,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-department-appointment"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -420,6 +453,43 @@ client.on("interactionCreate", async interaction => {
 
   await interaction.deferReply({ ephemeral: true });
   try {
+    if (interaction.commandName === "stonehaven-department-appointment") {
+      const targetUser = interaction.options.getUser("member", true);
+      const code = interaction.options.getString("department", true);
+      const position = interaction.options.getString("position", true);
+      const action = interaction.options.getString("action", true);
+      const departmentServers = {
+        PSA: "admin", FA: "admin", "I&I": "intelligence",
+        CR: "headquarters", EAT: "headquarters", FC: "headquarters",
+        "C&M": "headquarters", SSD: "standards"
+      };
+      const currentServer = serverNames[interaction.guild.name];
+      if (currentServer !== departmentServers[code]) {
+        const expected = choices.find(([key]) => key === departmentServers[code])?.[1] || "the relevant department server";
+        return interaction.editReply("This appointment must be managed in **" + expected + "**.");
+      }
+      const target = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+      if (!target) return interaction.editReply("That member is not in this server.");
+      if (target.id === interaction.guild.ownerId) return interaction.editReply("The Discord server owner cannot be changed by this command.");
+      const roleName = code + " " + position;
+      const role = interaction.guild.roles.cache.find(r => r.name === roleName);
+      if (!role) return interaction.editReply("The role **" + roleName + "** does not exist. Run /stonehaven-setup-roles for this server first.");
+      if (!role.editable || !target.manageable) return interaction.editReply("I cannot manage that role or member. Check the bot's role hierarchy.");
+      if (action === "appoint") {
+        const otherDepartmentRoles = target.roles.cache.filter(r =>
+          r.name.startsWith(code + " ") &&
+          /^(Director|Co-Director|Deputy Director|Assistant Director|Department Executive|Senior Department Staff|Department Staff|Junior Department Staff|Department Trainee|Department Member)$/.test(r.name.slice(code.length + 1)) &&
+          r.id !== role.id
+        );
+        if (otherDepartmentRoles.size) await target.roles.remove([...otherDepartmentRoles.keys()], "Stonehaven department appointment updated");
+        if (!target.roles.cache.has(role.id)) await target.roles.add(role, "Stonehaven department appointment by " + interaction.user.tag);
+        return interaction.editReply("Appointed **" + target.user.tag + "** as **" + roleName + "**. Their Roblox group rank was not changed.");
+      }
+      if (!target.roles.cache.has(role.id)) return interaction.editReply(target.user.tag + " does not hold **" + roleName + "**.");
+      await target.roles.remove(role, "Stonehaven department appointment removed by " + interaction.user.tag);
+      return interaction.editReply("Removed **" + roleName + "** from **" + target.user.tag + "**. Their Roblox group rank was not changed.");
+    }
+
     if (interaction.commandName === "moderation-case") {
       const user = interaction.options.getUser("member", true);
       if (user.id === interaction.user.id || user.id === client.user.id) return interaction.editReply("You cannot moderate yourself or the bot.");
