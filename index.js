@@ -1786,7 +1786,7 @@ All reviews and records must be handled fairly and confidentially.
 
       // Live Discord embed: one progress bar for every rebuild area.
       const progress = {
-        roles: { label: "Roles", current: 0, total: 1, state: "⏳ Waiting" },
+        roles: { label: "Roles", current: 0, total: 14, state: "⏳ Waiting" },
         categories: { label: "Categories", current: 0, total: (channelGroups.sales || []).length, state: "⏳ Waiting" },
         channels: { label: "Channels", current: 0, total: (channelGroups.sales || []).reduce((sum, group) => sum + Math.max(0, group.length - 1), 0), state: "⏳ Waiting" },
         ticket: { label: "Ticket panel", current: 0, total: 1, state: "⏳ Waiting" },
@@ -1820,10 +1820,10 @@ All reviews and records must be handled fairly and confidentially.
       await guild.channels.fetch();
       progress.categories.state = "⏳ Waiting";
       progress.channels.state = "⏳ Waiting";
-      await updateProgress("roles", 0, 1, "🔄 Loading role list");
+      await updateProgress("roles", 0, 14, "🔄 Loading role list");
       const fetchedRoles = await guild.roles.fetch();
       const existingRoleNames = new Set([...fetchedRoles.values()].map(role => role.name));
-      await updateProgress("roles", 0, 1, `🔄 Found ${existingRoleNames.size} existing roles`);
+      await updateProgress("roles", 0, 14, `🔄 Found ${existingRoleNames.size} existing roles; checking the 14 Sales Team roles`);
 
       const salesRoles = [
         { name: "Founder & Principal", color: 0xC9A45C },
@@ -1841,12 +1841,9 @@ All reviews and records must be handled fairly and confidentially.
         { name: "Senior Sales Supervisor", color: 0x777777 },
         { name: "Sales Supervisor", color: 0x777777 }
       ];
-      // Restore every role defined for the Sales Team, including rank,
-      // department and specialist sales roles, plus the 14 authority roles above.
+      // The Sales Team server is intentionally limited to these 14 Discord roles.
+      // Roblox rank ladders and department roles are managed elsewhere, not as Discord roles.
       const roleDefinitions = new Map(salesRoles.map(role => [role.name, role]));
-      for (const name of rolesFor("sales")) {
-        if (!roleDefinitions.has(name)) roleDefinitions.set(name, { name, color: 0x777777 });
-      }
       let rolesCreated = 0;
       let rolesSkipped = 0;
       const roleFailures = [];
