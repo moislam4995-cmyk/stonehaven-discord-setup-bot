@@ -1932,7 +1932,7 @@ All reviews and records must be handled fairly and confidentially.
       await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
 
       const failureSummary = roleFailures.length
-        ? `\n\n**Roles not created (${roleFailures.length}):**\\n${roleFailures.slice(0, 15).map(item => "• " + item).join("\\n")}${roleFailures.length > 15 ? `\n…and ${roleFailures.length - 15} more. See Railway logs for the complete list.` : ""}`
+        ? `\n\n**Roles not created (${roleFailures.length}):**\\n${roleFailures.slice(0, 15).map(item => "• " + item).join("\n")}${roleFailures.length > 15 ? `\n…and ${roleFailures.length - 15} more. See Railway logs for the complete list.` : ""}`
         : "";
       return interaction.editReply(
         `Sales Team setup complete. Nothing was deleted. Restored ${rolesCreated} missing roles, ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.${failureSummary}`
