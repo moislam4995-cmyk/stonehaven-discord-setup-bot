@@ -1868,7 +1868,7 @@ All reviews and records must be handled fairly and confidentially.
         );
         try {
           console.log(`[sales-rebuild] Creating role "${roleData.name}".`);
-          const createdRole = await guild.roles.create({
+          const createRoleRequest = guild.roles.create({
             name: roleData.name,
             color: roleData.color,
             hoist: true,
@@ -1876,6 +1876,19 @@ All reviews and records must be handled fairly and confidentially.
             permissions: [],
             reason: "Restore missing Stonehaven Sales Team role structure"
           });
+          let timeoutHandle;
+          const createRoleTimeout = new Promise((_, reject) => {
+            timeoutHandle = setTimeout(
+              () => reject(new Error("Role creation exceeded 12 seconds; Discord API request did not settle.")),
+              12000
+            );
+          });
+          let createdRole;
+          try {
+            createdRole = await Promise.race([createRoleRequest, createRoleTimeout]);
+          } finally {
+            clearTimeout(timeoutHandle);
+          }
           existingRoleNames.add(createdRole.name);
           rolesCreated++;
           rolesProcessed++;
