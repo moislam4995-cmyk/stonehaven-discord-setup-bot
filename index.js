@@ -761,7 +761,7 @@ client.on("interactionCreate", async interaction => {
         if(!ids.includes(member.id)) return interaction.editReply(member.tag+" is not on this session's attendee list.");
         ids.splice(ids.indexOf(member.id),1);
       }
-      signupField.value=ids.length?ids.map(uid=>"<@"+uid+">").join("\\n"):"No attendees yet.";
+      signupField.value=ids.length?ids.map(uid=>"<@"+uid+">").join("\n"):"No attendees yet.";
       if(!fields.some(x=>x.name==="Sign-ups")) fields.push(signupField); else fields[fields.findIndex(x=>x.name==="Sign-ups")]=signupField;
       await post.edit({embeds:[EmbedBuilder.from(old).setFields(fields).setTimestamp()]});
       return interaction.editReply(action==="Join"?"Added "+member.tag+" to the session attendee list.":"Removed "+member.tag+" from the session attendee list.");
@@ -1839,7 +1839,6 @@ All reviews and records must be handled fairly and confidentially.
           console.error(`[sales-rebuild] Failed to create role "${roleData.name}":`, error);
           await interaction.editReply(`Could not create **${roleData.name}** (${detail.slice(0, 250)}). Continuing with the remaining roles…`);
         }
-        }
       }
       await interaction.editReply(`Role stage finished: created ${rolesCreated}, skipped ${rolesSkipped}, failed ${roleFailures.length}. Preparing channels…`);
 
@@ -1933,7 +1932,7 @@ All reviews and records must be handled fairly and confidentially.
       await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
 
       const failureSummary = roleFailures.length
-        ? `\\n\\n**Roles not created (${roleFailures.length}):**\\n${roleFailures.slice(0, 15).map(item => "• " + item).join("\\n")}${roleFailures.length > 15 ? `\\n…and ${roleFailures.length - 15} more. See Railway logs for the complete list.` : ""}`
+        ? `\n\n**Roles not created (${roleFailures.length}):**\\n${roleFailures.slice(0, 15).map(item => "• " + item).join("\\n")}${roleFailures.length > 15 ? `\n…and ${roleFailures.length - 15} more. See Railway logs for the complete list.` : ""}`
         : "";
       return interaction.editReply(
         `Sales Team setup complete. Nothing was deleted. Restored ${rolesCreated} missing roles, ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.${failureSummary}`
