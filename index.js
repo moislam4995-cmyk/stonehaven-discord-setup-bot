@@ -1744,6 +1744,9 @@ All reviews and records must be handled fairly and confidentially.
           reason: "Stonehaven Sales Team role rebuild"
         });
         rolesCreated++;
+        if (rolesCreated % 10 === 0) {
+          await interaction.editReply(`Restoring Sales Team roles… ${rolesCreated} created so far.`);
+        }
       }
 
       let categoriesCreated = 0;
@@ -1840,6 +1843,9 @@ All reviews and records must be handled fairly and confidentially.
             reason: "Rebuild missing Stonehaven Sales Team channels"
           });
           channelsCreated++;
+          if (channelsCreated % 10 === 0) {
+            await interaction.editReply(`Building Sales Team channels… ${channelsCreated} created so far; ${categoriesCreated} categories created.`);
+          }
         }
       }
 
