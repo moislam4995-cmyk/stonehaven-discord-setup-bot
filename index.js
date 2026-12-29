@@ -1261,6 +1261,8 @@ All reviews and records must be handled fairly and confidentially.
           "━━ MANAGEMENT": { senior: "write" },
           "━━ VOICE CHANNELS": { everyone: "write", ranks: "write" },
           "━━ SERVER RECORDS": { everyone: "read" },
+          "━━ STAFF & RANK LOGS": { senior: "write" },
+          "━━ COMMUNITY & SECURITY LOGS": { senior: "write" },
           "━━ DEPARTMENT INFORMATION": { everyone: "read", departments: "read" }
         },
         admin: {
@@ -1271,7 +1273,10 @@ All reviews and records must be handled fairly and confidentially.
           "━━ RECRUITMENT & APPLICATIONS": { ranks: "read", senior: "write" },
           "━━ STAFF OPERATIONS": { ranks: "write" },
           "━━ LEADERSHIP": { senior: "write", departments: "read" },
-          "━━ RECORDS & VOICE": { senior: "write" }
+          "━━ RECORDS & VOICE": { senior: "write" },
+          "━━ PERSONNEL & RANK LOGS": { senior: "write" },
+          "━━ APPLICATION & DISCIPLINARY LOGS": { senior: "write" },
+          "━━ SYSTEM & ACCESS LOGS": { senior: "write" }
         },
         intelligence: {
           "━━ INTELLIGENCE INFORMATION": { departments: "read", only: "I&I" },
