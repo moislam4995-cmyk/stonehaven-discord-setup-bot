@@ -73,7 +73,9 @@ const channelGroups = {
     ["━━ STAFF COMMUNICATIONS","staff-chat","staff-questions","staff-feedback","staff-availability"],
     ["━━ MANAGEMENT","management-announcements","management-discussion","executive-updates"],
     ["━━ VOICE CHANNELS","Community Lounge","Staff Lounge","Shift Briefing","Training Room"],
-    ["━━ SERVER RECORDS","public-records","community-highlights"],
+        ["━━ STAFF & RANK LOGS","rank-change-logs","promotion-logs","demotion-logs","staff-join-logs","staff-leave-logs","staff-role-logs"],
+    ["━━ COMMUNITY & SECURITY LOGS","member-join-logs","member-leave-logs","message-delete-logs","message-edit-logs","voice-activity-logs","moderation-logs","ticket-logs"],
+["━━ SERVER RECORDS","public-records","community-highlights"],
     ["━━ DEPARTMENT INFORMATION","department-announcements","department-applications","department-faq"]
   ],
   admin: [
@@ -84,7 +86,10 @@ const channelGroups = {
     ["━━ RECRUITMENT & APPLICATIONS","recruitment-announcements","applications","application-reviews","interview-coordination","recruitment-records"],
     ["━━ STAFF OPERATIONS","staff-activity","staff-quotas","staff-training","staff-performance","staff-recommendations"],
     ["━━ LEADERSHIP","department-leadership","psa-leadership","fa-leadership","administration-management","executive-office"],
-    ["━━ RECORDS & VOICE","administration-logs","personnel-records","moderation-logs","audit-records","Administration Lounge","Management Meeting","PSA Meeting","FA Meeting"]
+        ["━━ PERSONNEL & RANK LOGS","rank-change-logs","promotion-logs","demotion-logs","rank-request-logs","department-appointment-logs","staff-role-change-logs","staff-join-leave-logs"],
+    ["━━ APPLICATION & DISCIPLINARY LOGS","application-logs","interview-logs","warning-logs","strike-logs","suspension-logs","termination-logs","appeal-logs"],
+    ["━━ SYSTEM & ACCESS LOGS","command-logs","permission-change-logs","channel-access-logs","security-alert-logs","bot-error-logs"],
+["━━ RECORDS & VOICE","administration-logs","personnel-records","moderation-logs","audit-records","Administration Lounge","Management Meeting","PSA Meeting","FA Meeting"]
   ],
   intelligence: [
     ["━━ INTELLIGENCE INFORMATION","welcome","server-rules","intelligence-procedures","security-guidelines","staff-directory"],
@@ -106,7 +111,10 @@ const channelGroups = {
     ["━━ SHARED OPERATIONS","cross-department-projects","department-requests","staff-training","department-resources","department-records"],
     ["━━ VOICE CHANNELS","Headquarters Lounge","Leadership Meeting","Department Meeting","Event Planning Room","Operations Room"]
   ],
-  sales: [["━━ SALES INFORMATION","welcome","server-rules","sales-handbook","product-catalogue","pricing-and-policies","how-to-purchase"],["━━ SALES ANNOUNCEMENTS","sales-announcements","new-products","offers-and-promotions","service-updates"],["━━ CUSTOMER ENQUIRIES","open-sales-ticket","purchase-questions","rank-enquiries","department-enquiries","product-enquiries"],["━━ RANK SALES","rank-packages","rank-pricing","rank-eligibility","rank-upgrade-requests","rank-sales-chat"],["━━ IN-GAME PRODUCTS","weapons-and-equipment","equipment-catalogue","weapon-packages","gamepasses","in-game-product-requests"],["━━ DEPARTMENT SALES","department-memberships","department-packages","department-eligibility","department-access-requests","department-sales-chat"],["━━ PREMIUM SERVICES","priority-host","elite-host","premium-privileges","exclusive-packages","custom-orders"],["━━ ORDERS & PAYMENTS","new-orders","pending-payments","payment-verification","verified-purchases","order-fulfilment"],["━━ CUSTOMER CARE","customer-support","purchase-tracking","refund-requests","disputes-and-complaints","customer-feedback"],["━━ SALES OPERATIONS","sales-team-chat","sales-shift-planning","sales-training","sales-resources","sales-questions"],["━━ MANAGEMENT & COMPLIANCE","sales-management","sales-performance","sales-quotas","sales-compliance","sales-investigations"],["━━ RECORDS & AUDIT","sales-records","transaction-ledger","refund-records","sales-audit-logs","restricted-cases"],["━━ SALES VOICE CHANNELS","Sales Lounge","Customer Support Room","Sales Briefing Room","Training Room","Management Meeting"]],
+  sales: [["━━ SALES INFORMATION","welcome","server-rules","sales-handbook","product-catalogue","pricing-and-policies","how-to-purchase"],["━━ SALES ANNOUNCEMENTS","sales-announcements","new-products","offers-and-promotions","service-updates"],["━━ CUSTOMER ENQUIRIES","open-sales-ticket","purchase-questions","rank-enquiries","department-enquiries","product-enquiries"],["━━ RANK SALES","rank-packages","rank-pricing","rank-eligibility","rank-upgrade-requests","rank-sales-chat"],["━━ IN-GAME PRODUCTS","weapons-and-equipment","equipment-catalogue","weapon-packages","gamepasses","in-game-product-requests"],["━━ DEPARTMENT SALES","department-memberships","department-packages","department-eligibility","department-access-requests","department-sales-chat"],["━━ PREMIUM SERVICES","priority-host","elite-host","premium-privileges","exclusive-packages","custom-orders"],["━━ ORDERS & PAYMENTS","new-orders","pending-payments","payment-verification","verified-purchases","order-fulfilment"],["━━ CUSTOMER CARE","customer-support","purchase-tracking","refund-requests","disputes-and-complaints","customer-feedback"],["━━ SALES OPERATIONS","sales-team-chat","sales-shift-planning","sales-training","sales-resources","sales-questions"],["━━ MANAGEMENT & COMPLIANCE","sales-management","sales-performance","sales-quotas","sales-compliance","sales-investigations"],    ["━━ PURCHASE & TRANSACTION LOGS","buy-logs","purchase-logs","order-created-logs","payment-submission-logs","payment-verification-logs","purchase-confirmation-logs","order-fulfilment-logs"],
+    ["━━ SALES & CUSTOMER LOGS","rank-purchase-logs","rank-change-logs","product-purchase-logs","department-purchase-logs","premium-package-logs","refund-logs","dispute-logs","customer-ticket-logs"],
+    ["━━ SALES SECURITY & AUDIT LOGS","sales-staff-action-logs","sales-permission-logs","catalogue-change-logs","pricing-change-logs","sales-command-logs","sales-security-alerts"],
+["━━ RECORDS & AUDIT","sales-records","transaction-ledger","refund-records","sales-audit-logs","restricted-cases"],["━━ SALES VOICE CHANNELS","Sales Lounge","Customer Support Room","Sales Briefing Room","Training Room","Management Meeting"]],
   standards: [
     ["━━ STANDARDS INFORMATION","welcome","server-rules","standards-handbook","confidentiality-policy","staff-directory"],
     ["━━ SSD LEADERSHIP","ssd-announcements","director-office","co-director-office","leadership-discussion","leadership-meetings"],
