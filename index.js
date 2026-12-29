@@ -11,7 +11,8 @@ const choices = [
   ["admin","Stonehaven Administration"],
   ["intelligence","Stonehaven Intelligence"],
   ["headquarters","Stonehaven Department Headquarters"],
-  ["standards","Stonehaven Staff Standards"]
+  ["standards","Stonehaven Staff Standards"],
+  ["sales","Stonehaven Sales Team"]
 ];
 const command = new SlashCommandBuilder()
   .setName("stonehaven-order-roles")
@@ -247,7 +248,8 @@ const departmentAppointmentCommand = new SlashCommandBuilder()
     { name: "Events & Activities Team (EAT)", value: "EAT" },
     { name: "Facility Command (FC)", value: "FC" },
     { name: "Staff Standards Department (SSD)", value: "SSD" },
-    { name: "Communications & Media (C&M)", value: "C&M" }
+    { name: "Communications & Media (C&M)", value: "C&M" },
+    { name: "Sales Team (ST)", value: "ST" }
   ))
   .addStringOption(o => o.setName("position").setDescription("Department appointment").setRequired(true).addChoices(
     { name: "Director", value: "Director" },
@@ -359,7 +361,7 @@ function getOrder(key) {
   const codes = key === "main" ? ["PSA","I&I","FA","CR","EAT","FC","SSD","C&M"] :
     key === "admin" ? ["PSA","FA"] :
     key === "intelligence" ? ["I&I"] :
-    key === "headquarters" ? ["CR","EAT","FC","C&M"] : ["SSD"];
+    key === "headquarters" ? ["CR","EAT","FC","C&M"] : key === "sales" ? ["ST"] : ["SSD"];
   const dept = codes.flatMap(c => [
     `${c} Director`, `${c} Co-Director`, `${c} Deputy Director`,
     `${c} Assistant Director`, `${c} Department Executive`,
@@ -461,7 +463,7 @@ client.on("interactionCreate", async interaction => {
       const departmentServers = {
         PSA: "admin", FA: "admin", "I&I": "intelligence",
         CR: "headquarters", EAT: "headquarters", FC: "headquarters",
-        "C&M": "headquarters", SSD: "standards"
+        "C&M": "headquarters", SSD: "standards", ST: "sales"
       };
       const currentServer = serverNames[interaction.guild.name];
       if (currentServer !== departmentServers[code]) {
@@ -1292,7 +1294,8 @@ All reviews and records must be handled fairly and confidentially.
           "━━ PERSONNEL STANDARDS": { departments: "write", only: "SSD" },
           "━━ RECORDS": { departments: "write", only: "SSD", senior: "read" },
           "━━ VOICE CHANNELS": { departments: "write", only: "SSD" }
-        }
+        },
+        sales: Object.fromEntries((channelGroups.sales || []).map(([category]) => [category, { departments: "write", only: "ST", senior: "read" }]))
       };
       const categoryRules = rules[key] || {};
       let categoriesConfigured = 0;
