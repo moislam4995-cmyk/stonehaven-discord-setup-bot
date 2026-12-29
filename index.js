@@ -594,15 +594,6 @@ client.on("interactionCreate", async interaction => {
       if (log) await log.send({content:"Payment rejected for "+orderId+" in "+ticket.toString()+" by "+interaction.user.toString()+".",allowedMentions:{parse:[]}});
       return interaction.editReply("Payment rejection recorded.");
     }
-  } catch (error) {
-    console.error("Stonehaven sales ticket interaction failed:", error);
-    const message = "The ticket action failed. Please check the bot permissions and try again.";
-    if (interaction.deferred || interaction.replied) return interaction.followUp({content:message,ephemeral:true}).catch(()=>{});
-    return interaction.reply({content:message,ephemeral:true}).catch(()=>{});
-  }
-});
-
-
     if (interaction.isStringSelectMenu() && interaction.customId === "stonehaven_sales_order_status") {
       await interaction.deferReply({ephemeral:true});
       const ticket = interaction.channel;
@@ -631,6 +622,16 @@ client.on("interactionCreate", async interaction => {
       }
       return interaction.editReply("Order status updated to **"+labels[nextStatus]+"** and logged. Any refund must be handled through Roblox's official refund process.");
     }
+  } catch (error) {
+    console.error("Stonehaven sales ticket interaction failed:", error);
+    const message = "The ticket action failed. Please check the bot permissions and try again.";
+    if (interaction.deferred || interaction.replied) return interaction.followUp({content:message,ephemeral:true}).catch(()=>{});
+    return interaction.reply({content:message,ephemeral:true}).catch(()=>{});
+  }
+});
+
+
+
 
 client.on("interactionCreate", async interaction => {
   if (interaction.isAutocomplete()) {
