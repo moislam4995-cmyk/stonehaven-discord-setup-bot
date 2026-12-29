@@ -1652,13 +1652,16 @@ All reviews and records must be handled fairly and confidentially.
 
       const discountPost = new EmbedBuilder().setColor(0xC9A45C).setTitle("🏷️ Stonehaven Special Discounts & Offers")
         .setDescription(
-          "**IMPORTANT: PROPOSED DISCOUNTS — NOT ACTIVE UNTIL LEADERSHIP APPROVES AND ANNOUNCES THEM.**\n\n" +
-          "**CUSTOMER DISCOUNTS**\nFirst-time customers — **5% OFF**\nReturning customers — **10% OFF**\nPurchases over $100 — **15% OFF**\nPurchases over $250 — **20% OFF**\nPurchases over $500 — **25% OFF**\n\n" +
-          "**LIMITED-TIME OFFERS**\nWeekend Sale — **10% OFF**\nMonthly Special — **15% OFF**\nHoliday Promotion — **20% OFF**\nAnniversary Sale — **25% OFF**\nGrand Opening Promotion — **30% OFF**\n\n" +
-          "**BUNDLE DISCOUNTS**\n2 eligible products — **5% OFF**\n3 eligible products — **10% OFF**\n4 eligible products — **15% OFF**\n5 eligible products — **20% OFF**\n\n" +
-          "**PREMIUM CUSTOMER OFFERS**\nVIP Customer — **5% OFF**\nReturning VIP — **10% OFF**\nPremium Customer — **15% OFF**\nExecutive Package Customer — **20% OFF**\n\n" +
-          "**SELLER RULES**\n• Obtain approval before offering any discount.\n• Do not combine discounts unless authorised.\n• Record every discounted order.\n• Promotions need approved start and end dates.\n• Never advertise an inactive offer."
-        ).setFooter({text:"Internal seller reference • Only leadership-activated offers may be advertised."});
+          "**PROPOSED POLICY — NOT ACTIVE UNTIL SALES LEADERSHIP APPROVES AND ANNOUNCES IT.**\n\n" +
+          "**1. STANDARD PURCHASE DISCOUNTS**\nMinimum qualifying spend: **$400**. The discount rises by **5 percentage points for each additional $150** spent.\n" +
+          "$400–$549 — **15% OFF**\n$550–$699 — **20% OFF**\n$700–$849 — **25% OFF**\n$850–$999 — **30% OFF**\n$1,000–$1,149 — **35% OFF**\n$1,150–$1,299 — **40% OFF**\n$1,300–$1,449 — **45% OFF**\n$1,450–$1,599 — **50% OFF**\n" +
+          "The same $150-step progression continues above these tiers. Purchases below $400 receive no standard purchase discount.\n\n" +
+          "**2. EXISTING RANK-HOLDER DISCOUNT**\nCustomers who already hold a Stonehaven rank from **Superintendent (SI) through Board of Directors (BoD)** receive **5% OFF eligible rank purchases**. Customers below SI do not qualify. Founder & Principal and Co-Founder & Principal are never purchasable.\n\n" +
+          "**3. RANK-PROXIMITY DISCOUNT**\nEligibility starts at **Superintendent (SI)**. The customer's current rank must be verified and compared with the rank being purchased:\n" +
+          "1 rank away — **15% OFF**\n2 ranks away — **12% OFF**\n3 ranks away — **10% OFF**\n4–5 ranks away — **7% OFF**\n6–8 ranks away — **5% OFF**\nMore than 8 ranks away — **0%**\n" +
+          "Only purchasable target ranks qualify. Rank proximity is based on the approved Stonehaven rank order, not an assumed numerical difference.\n\n" +
+          "**4. DISCOUNT APPLICATION & SELLER RULES**\n• Discounts do **not stack**. Apply only the single highest eligible discount to an order.\n• The 5% rank-holder discount and rank-proximity discount apply to eligible rank purchases; standard purchase tiers apply by order total. If more than one applies, use only the highest percentage.\n• Sales Director or higher approval is required before a discount is promised or applied.\n• Verify the customer's current rank and order value.\n• Record the original price, approved discount, final price, approver and order in the sales logs.\n• No unauthorised, transferred or retroactive discounts.\n• Never advertise this policy as active until leadership formally activates it."
+        ).setFooter({text:"Internal seller reference • Proposed policy only; leadership activation required."});
 
       const upsertBotPost = async (channel, title, embeds) => {
         const recent = await channel.messages.fetch({ limit: 50 });
