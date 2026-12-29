@@ -64,7 +64,7 @@ const addLogChannelsCommand = new SlashCommandBuilder()
 
 const rebuildSalesCommand = new SlashCommandBuilder()
   .setName("stonehaven-rebuild-sales")
-  .setDescription("Safely add missing Sales Team channels and publish missing sales panels; never delete existing content")
+  .setDescription("Add missing Sales Team channels and update sales panels without deleting content")
   .setDefaultMemberPermissions(null);
 
 const adminAccessCommand = new SlashCommandBuilder()
