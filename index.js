@@ -1782,8 +1782,11 @@ All reviews and records must be handled fairly and confidentially.
       const guild = interaction.guild;
 
       // Safe, non-destructive repair: preserve all existing channels, messages and roles.
+      await interaction.editReply("Starting Sales Team rebuild… loading existing channels.");
       await guild.channels.fetch();
+      await interaction.editReply("Channels loaded. Loading existing roles…");
       await guild.roles.fetch();
+      await interaction.editReply("Existing server structure loaded. Preparing Sales Team roles…");
 
       const salesRoles = [
         { name: "Founder & Principal", color: 0xC9A45C },
@@ -1820,8 +1823,12 @@ All reviews and records must be handled fairly and confidentially.
           reason: "Restore missing Stonehaven Sales Team role structure"
         });
         rolesCreated++;
+        if (rolesCreated % 10 === 0) {
+          await interaction.editReply(`Restoring Sales Team roles… ${rolesCreated} created so far.`);
+        }
       }
 
+      await interaction.editReply(`Roles ready. Restored ${rolesCreated} roles. Building categories and channels…`);
       let categoriesCreated = 0;
       let channelsCreated = 0;
       let skipped = 0;
