@@ -1531,6 +1531,42 @@ All reviews and records must be handled fairly and confidentially.
       const groups = (channelGroups[key] || []).filter(([categoryName]) => /LOGS|RECORDS & AUDIT/.test(categoryName));
       if (!groups.length) return interaction.editReply("No dedicated log-channel groups are configured for this server yet.");
       const guild = interaction.guild;
+
+      // Sales Team role set: four access roles plus ten display-only authority titles.
+      const salesRoles = [
+        { name: "Founder & Principal", color: 0xC9A45C },
+        { name: "Co-Founder & Principal", color: 0xC9A45C },
+        { name: "Sales Director", color: 0xD4AF37 },
+        { name: "Sales Representative", color: 0x5865F2 },
+        { name: "Chief Sales Officer", color: 0xB8860B },
+        { name: "Deputy Sales Director", color: 0xB8860B },
+        { name: "Senior Sales Executive", color: 0xA67C52 },
+        { name: "Sales Executive", color: 0xA67C52 },
+        { name: "Sales Operations Manager", color: 0x8A6D3B },
+        { name: "Senior Sales Manager", color: 0x8A6D3B },
+        { name: "Sales Manager", color: 0x8A6D3B },
+        { name: "Assistant Sales Manager", color: 0x8A6D3B },
+        { name: "Senior Sales Supervisor", color: 0x777777 },
+        { name: "Sales Supervisor", color: 0x777777 }
+      ];
+      let rolesCreated = 0;
+      let rolesSkipped = 0;
+      for (const roleData of salesRoles) {
+        if (guild.roles.cache.some(role => role.name === roleData.name)) {
+          rolesSkipped++;
+          continue;
+        }
+        await guild.roles.create({
+          name: roleData.name,
+          color: roleData.color,
+          hoist: true,
+          mentionable: false,
+          permissions: [],
+          reason: "Stonehaven Sales Team role rebuild"
+        });
+        rolesCreated++;
+      }
+
       let categoriesCreated = 0;
       let channelsCreated = 0;
       let skipped = 0;
