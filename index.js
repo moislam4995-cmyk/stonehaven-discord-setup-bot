@@ -281,6 +281,10 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBit
 const ownerRanks = ["Co-Founder & Principal", "Founder & Principal"];
 const normalizeServerName = name => String(name || "").normalize("NFKC").replace(/[\\u00A0\\u200B-\\u200D\\uFEFF]/g, " ").trim().replace(/\\s+/g, " ").toLowerCase();
 const serverNames = Object.fromEntries(choices.map(([key, name]) => [normalizeServerName(name), key]));
+// Stable Discord guild IDs take priority over server display names.
+const serverIds = {
+  "1587583302666027122": "sales"
+};
 
 // Central command access policy. Rank positions use the ranks array (lowest to highest).
 const commandAccess = {
@@ -340,7 +344,7 @@ function memberHasDepartment(member, code) {
 }
 
 function commandAccessError(interaction) {
-  const serverKey = serverNames[normalizeServerName(interaction.guild?.name)];
+  const serverKey = serverIds[interaction.guild?.id] || serverNames[normalizeServerName(interaction.guild?.name)];
   if (!serverKey) return "This command can only be used in an official Stonehaven server.";
   if (["stonehaven-session-signup","stonehaven-session-attendance"].includes(interaction.commandName)) return serverKey === "main" ? null : "Session management is only available in the Main server.";
 
