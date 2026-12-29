@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require("discord.js");
+const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, ChannelType } = require("discord.js");
 const { ranks, rolesFor, channelGroups } = require("./templates");
 
 const token = process.env.DISCORD_TOKEN;
@@ -451,6 +451,135 @@ Roblox account verification will be available through RoWifi once our Roblox com
     }
   } catch (error) {
     console.error(`Failed to welcome ${member.user.tag} in ${member.guild.name}:`, error);
+  }
+});
+
+
+client.on("interactionCreate", async interaction => {
+  try {
+    if (interaction.isButton() && interaction.customId === "stonehaven_sales_open_ticket") {
+      const modal = new ModalBuilder().setCustomId("stonehaven_sales_order_modal").setTitle("Open a Stonehaven order");
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("item").setLabel("What would you like to purchase?").setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(true)),
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("amount").setLabel("Robux price (R$)").setStyle(TextInputStyle.Short).setMaxLength(12).setPlaceholder("Example: 2000").setRequired(true)),
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("roblox_item").setLabel("Roblox gamepass / product link").setStyle(TextInputStyle.Short).setMaxLength(300).setRequired(true)),
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("notes").setLabel("Extra details (optional)").setStyle(TextInputStyle.Paragraph).setMaxLength(500).setRequired(false))
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (interaction.isModalSubmit() && interaction.customId === "stonehaven_sales_order_modal") {
+      await interaction.deferReply({ ephemeral: true });
+      if (interaction.guildId !== "1587583302666027122") return interaction.editReply("Orders can only be opened in the official Stonehaven Sales Team server.");
+      const item = interaction.fields.getTextInputValue("item").trim();
+      const rawAmount = interaction.fields.getTextInputValue("amount").replace(/[,\s]/g, "");
+      const amount = Number(rawAmount);
+      const robloxLink = interaction.fields.getTextInputValue("roblox_item").trim();
+      const notes = interaction.fields.getTextInputValue("notes").trim();
+      if (!Number.isSafeInteger(amount) || amount <= 0) return interaction.editReply("Enter a valid whole-number Robux amount.");
+      if (!/^https:\/\/(www\.)?roblox\.com\//i.test(robloxLink)) return interaction.editReply("Please provide a valid Roblox purchase link beginning with https://www.roblox.com/.");
+      const guild = interaction.guild;
+      const category = guild.channels.cache.find(ch => ch.type === ChannelType.GuildCategory && ch.name === "━━ CUSTOMER ENQUIRIES");
+      if (!category) return interaction.editReply("The CUSTOMER ENQUIRIES category is missing. Ask leadership to run /stonehaven-rebuild-sales.");
+      const staffRoleNames = ["Founder & Principal","Co-Founder & Principal","Sales Director","Sales Representative","Chief Sales Officer","Deputy Sales Director","Senior Sales Executive","Sales Executive","Sales Operations Manager","Senior Sales Manager","Sales Manager","Assistant Sales Manager","Senior Sales Supervisor","Sales Supervisor"];
+      const staffRoles = guild.roles.cache.filter(role => staffRoleNames.includes(role.name));
+      const overwrites = [
+        { id: guild.roles.everyone.id, deny: ["ViewChannel"] },
+        { id: interaction.user.id, allow: ["ViewChannel","SendMessages","ReadMessageHistory","AttachFiles","EmbedLinks"] }
+      ];
+      for (const role of staffRoles.values()) overwrites.push({ id: role.id, allow: ["ViewChannel","SendMessages","ReadMessageHistory","AttachFiles","EmbedLinks"] });
+      const safeName = interaction.user.username.toLowerCase().replace(/[^a-z0-9-]/g,"").slice(0,18) || "customer";
+      const ticket = await guild.channels.create({
+        name: "order-" + safeName,
+        type: ChannelType.GuildText,
+        parent: category.id,
+        topic: "STONEHAVEN_ORDER|customer=" + interaction.user.id + "|status=pending",
+        permissionOverwrites: overwrites,
+        reason: "Stonehaven customer order ticket"
+      });
+      const orderId = "SCF-" + Date.now().toString(36).toUpperCase();
+      const embed = new EmbedBuilder().setColor(0xC9A45C).setTitle("🧾 Stonehaven Order " + orderId)
+        .setDescription("Your order has been opened. Staff will provide the Roblox-native purchase instructions in this ticket.\n\n**Do not send money or Robux to individuals.** Payments for Stonehaven Roblox ranks, departments and virtual benefits must use Roblox-native checkout. External USD payments are not accepted for these benefits.")
+        .addFields(
+          {name:"Customer",value:interaction.user.toString(),inline:true},
+          {name:"Item requested",value:item,inline:true},
+          {name:"Robux price",value:amount.toLocaleString("en-US") + " R$",inline:true},
+          {name:"Roblox purchase link supplied",value:robloxLink},
+          {name:"Customer notes",value:notes || "None"},
+          {name:"Payment status",value:"⏳ Awaiting staff instructions / payment"}
+        ).setFooter({text:"Order ID: " + orderId + " • Not yet paid"}).setTimestamp();
+      const controls = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("stonehaven_sales_submit_payment").setLabel("Submit payment reference").setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId("stonehaven_sales_mark_paid").setLabel("Mark as Paid").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("stonehaven_sales_reject").setLabel("Reject Payment").setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("stonehaven_sales_close").setLabel("Close Ticket").setStyle(ButtonStyle.Secondary)
+      );
+      await ticket.send({content:interaction.user.toString()+" • Sales staff",embeds:[embed],components:[controls],allowedMentions:{users:[interaction.user.id],roles:[]}});
+      const log = guild.channels.cache.find(ch => ch.name === "order-created-logs" && ch.isTextBased());
+      if (log) await log.send({embeds:[new EmbedBuilder().setColor(0xC9A45C).setTitle("New Stonehaven order").addFields({name:"Order ID",value:orderId,inline:true},{name:"Customer",value:interaction.user.tag+" ("+interaction.user.id+")"},{name:"Item",value:item},{name:"Amount",value:amount.toLocaleString("en-US")+" R$",inline:true},{name:"Ticket",value:ticket.toString()},{name:"Status",value:"Pending"}).setTimestamp()],allowedMentions:{parse:[]}});
+      return interaction.editReply("Your order ticket is ready: " + ticket.toString());
+    }
+
+    if (interaction.isButton() && interaction.customId === "stonehaven_sales_submit_payment") {
+      const modal = new ModalBuilder().setCustomId("stonehaven_sales_payment_modal:" + interaction.channelId).setTitle("Submit Roblox payment reference");
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("transaction").setLabel("Roblox transaction / purchase reference").setStyle(TextInputStyle.Short).setMaxLength(150).setRequired(true)),
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("evidence").setLabel("Roblox confirmation link or evidence").setStyle(TextInputStyle.Paragraph).setMaxLength(800).setRequired(true))
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (interaction.isModalSubmit() && interaction.customId.startsWith("stonehaven_sales_payment_modal:")) {
+      await interaction.deferReply({ephemeral:true});
+      const ticket = interaction.channel;
+      if (!ticket || !ticket.topic?.includes("STONEHAVEN_ORDER|")) return interaction.editReply("This is not a Stonehaven order ticket.");
+      const customerId = ticket.topic.match(/customer=(\d+)/)?.[1];
+      if (interaction.user.id !== customerId) return interaction.editReply("Only the customer who opened this order can submit its payment reference.");
+      const transaction = interaction.fields.getTextInputValue("transaction").trim();
+      const evidence = interaction.fields.getTextInputValue("evidence").trim();
+      await ticket.send({embeds:[new EmbedBuilder().setColor(0xD4AF37).setTitle("Payment reference submitted").addFields({name:"Submitted by",value:interaction.user.toString()},{name:"Roblox reference",value:transaction},{name:"Evidence / confirmation",value:evidence},{name:"Verification",value:"Awaiting manual verification by authorised Stonehaven sales staff."}).setTimestamp()],allowedMentions:{parse:[]}});
+      const log = interaction.guild.channels.cache.find(ch => ch.name === "payment-submission-logs" && ch.isTextBased());
+      if (log) await log.send({content:"Payment reference submitted in "+ticket.toString()+" by "+interaction.user.toString()+". Manual verification required.",allowedMentions:{parse:[]}});
+      return interaction.editReply("Your payment reference has been submitted. Staff must verify it manually through Roblox before marking the order as paid.");
+    }
+
+    if (interaction.isButton() && ["stonehaven_sales_mark_paid","stonehaven_sales_reject","stonehaven_sales_close"].includes(interaction.customId)) {
+      await interaction.deferReply({ephemeral:true});
+      const ticket = interaction.channel;
+      if (!ticket || !ticket.topic?.includes("STONEHAVEN_ORDER|")) return interaction.editReply("This is not a Stonehaven order ticket.");
+      const staffNames = ["Founder & Principal","Co-Founder & Principal","Sales Director","Chief Sales Officer","Deputy Sales Director","Senior Sales Executive","Sales Executive","Sales Operations Manager","Senior Sales Manager","Sales Manager","Assistant Sales Manager","Senior Sales Supervisor","Sales Supervisor","Sales Representative"];
+      const member = await interaction.guild.members.fetch(interaction.user.id);
+      const isStaff = member.roles.cache.some(role => staffNames.includes(role.name));
+      if (!isStaff) return interaction.editReply("Only authorised Stonehaven Sales Team staff can process or close orders.");
+      const customerId = ticket.topic.match(/customer=(\d+)/)?.[1];
+      const orderId = ticket.messages.cache.find(m => m.author.id === client.user.id && m.embeds[0]?.title?.startsWith("🧾 Stonehaven Order "))?.embeds[0]?.title?.replace("🧾 Stonehaven Order ","") || ticket.name;
+      const action = interaction.customId;
+      if (action === "stonehaven_sales_close") {
+        await ticket.send({content:"🔒 Ticket closed by "+interaction.user.toString()+".",allowedMentions:{parse:[]}});
+        await ticket.permissionOverwrites.edit(customerId,{SendMessages:false,ViewChannel:true}).catch(()=>{});
+        await ticket.setName(("closed-"+ticket.name).slice(0,90));
+        return interaction.editReply("Ticket closed. The channel has been retained as the order record.");
+      }
+      if (action === "stonehaven_sales_mark_paid") {
+        const hasPaymentSubmission = (await ticket.messages.fetch({limit:100})).some(m => m.embeds.some(e => e.title === "Payment reference submitted"));
+        if (!hasPaymentSubmission) return interaction.editReply("No customer payment reference has been submitted yet.");
+        await ticket.send({embeds:[new EmbedBuilder().setColor(0x57F287).setTitle("✅ Order marked as paid").setDescription("Staff member: "+interaction.user.toString()+"\n\n**Important:** This action records staff confirmation only. The verifier must first independently confirm the Roblox transaction in Roblox's official transaction/purchase records.").addFields({name:"Order ID",value:orderId},{name:"Customer",value:"<@"+customerId+">"},{name:"Verified by",value:interaction.user.tag},{name:"Status",value:"Verified by staff • Ready for fulfilment"}).setTimestamp()],allowedMentions:{parse:[]}});
+        await ticket.setTopic((ticket.topic||"").replace("status=pending","status=paid"));
+        const log = interaction.guild.channels.cache.find(ch => ch.name === "payment-verification-logs" && ch.isTextBased());
+        if (log) await log.send({embeds:[new EmbedBuilder().setColor(0x57F287).setTitle("Payment manually verified").addFields({name:"Order",value:orderId},{name:"Customer",value:"<@"+customerId+">"},{name:"Verified by",value:interaction.user.tag},{name:"Ticket",value:ticket.toString()},{name:"Status",value:"Paid • Fulfilment pending"}).setTimestamp()],allowedMentions:{parse:[]}});
+        return interaction.editReply("Order marked as paid and recorded. Fulfilment can now proceed.");
+      }
+      await ticket.send({embeds:[new EmbedBuilder().setColor(0xED4245).setTitle("Payment rejected").addFields({name:"Order",value:orderId},{name:"Rejected by",value:interaction.user.tag},{name:"Status",value:"Payment rejected • Contact customer"}).setTimestamp()],allowedMentions:{parse:[]}});
+      await ticket.setTopic((ticket.topic||"").replace("status=pending","status=rejected"));
+      const log = interaction.guild.channels.cache.find(ch => ch.name === "payment-verification-logs" && ch.isTextBased());
+      if (log) await log.send({content:"Payment rejected for "+orderId+" in "+ticket.toString()+" by "+interaction.user.toString()+".",allowedMentions:{parse:[]}});
+      return interaction.editReply("Payment rejection recorded.");
+    }
+  } catch (error) {
+    console.error("Stonehaven sales ticket interaction failed:", error);
+    const message = "The ticket action failed. Please check the bot permissions and try again.";
+    if (interaction.deferred || interaction.replied) return interaction.followUp({content:message,ephemeral:true}).catch(()=>{});
+    return interaction.reply({content:message,ephemeral:true}).catch(()=>{});
   }
 });
 
@@ -1671,6 +1800,17 @@ All reviews and records must be handled fairly and confidentially.
           channelsCreated++;
         }
       }
+
+      const ticketChannel = guild.channels.cache.find(ch => ch.name === "open-sales-ticket" && ch.isTextBased());
+      if (!ticketChannel) throw new Error("The open-sales-ticket channel could not be found.");
+
+      const ticketPanel = new EmbedBuilder().setColor(0xC9A45C).setTitle("🛒 Stonehaven Sales • Open an Order")
+        .setDescription("Press **Open Purchase Ticket** to request an item.\n\n• Robux payments only for Roblox ranks, departments and virtual benefits.\n• Payments must use Roblox-native checkout.\n• Staff will provide the correct purchase instructions.\n• Submit your Roblox transaction reference in the ticket.\n• An authorised staff member must manually verify the purchase before your order is marked paid.\n• Never send Robux or money directly to an individual.\n\nExternal USD payments are not accepted for Roblox benefits.")
+        .setFooter({text:"STONEHAVEN • SALES & CUSTOMER CARE"});
+      const ticketPanelRow = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("stonehaven_sales_open_ticket").setLabel("Open Purchase Ticket").setEmoji("🛒").setStyle(ButtonStyle.Success));
+      const panelMessages = await ticketChannel.messages.fetch({limit:30});
+      const existingPanel = panelMessages.find(m => m.author.id === client.user.id && m.embeds.some(e => e.title === "🛒 Stonehaven Sales • Open an Order"));
+      if (!existingPanel) await ticketChannel.send({embeds:[ticketPanel],components:[ticketPanelRow],allowedMentions:{parse:[]}});
 
       const catalogue = guild.channels.cache.find(ch => ch.name === "product-catalogue" && ch.isTextBased());
       const discounts = guild.channels.cache.find(ch => ch.name === "offers-and-promotions" && ch.isTextBased());
