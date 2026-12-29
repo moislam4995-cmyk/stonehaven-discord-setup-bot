@@ -1811,22 +1811,33 @@ All reviews and records must be handled fairly and confidentially.
         if (!roleDefinitions.has(name)) roleDefinitions.set(name, { name, color: 0x777777 });
       }
       let rolesCreated = 0;
+      let rolesSkipped = 0;
+      const roleFailures = [];
       for (const roleData of roleDefinitions.values()) {
         const existingRole = guild.roles.cache.find(role => role.name === roleData.name);
-        if (existingRole) continue;
-        await guild.roles.create({
-          name: roleData.name,
-          color: roleData.color,
-          hoist: true,
-          mentionable: false,
-          permissions: [],
-          reason: "Restore missing Stonehaven Sales Team role structure"
-        });
-        rolesCreated++;
-        if (rolesCreated % 10 === 0) {
-          await interaction.editReply(`Restoring Sales Team roles… ${rolesCreated} created so far.`);
+        if (existingRole) {
+          rolesSkipped++;
+          continue;
+        }
+        await interaction.editReply(`Creating Sales Team role: **${roleData.name}** (${rolesCreated + 1} pending).`);
+        try {
+          const createdRole = await guild.roles.create({
+            name: roleData.name,
+            color: roleData.color,
+            hoist: true,
+            mentionable: false,
+            permissions: [],
+            reason: "Restore missing Stonehaven Sales Team role structure"
+          });
+          rolesCreated++;
+          console.log(`[sales-rebuild] Created role "${createdRole.name}" (${createdRole.id}).`);
+        } catch (error) {
+          roleFailures.push(`${roleData.name}: ${error.code || error.message || "unknown Discord error"}`);
+          console.error(`[sales-rebuild] Failed to create role "${roleData.name}":`, error);
+          await interaction.editReply(`Could not create **${roleData.name}**: ${String(error.message || error).slice(0, 500)}. Continuing with the remaining roles…`);
         }
       }
+      await interaction.editReply(`Role stage finished: created ${rolesCreated}, skipped ${rolesSkipped}, failed ${roleFailures.length}. Preparing channels…`);
 
       await interaction.editReply(`Roles ready. Restored ${rolesCreated} roles. Building categories and channels…`);
       let categoriesCreated = 0;
