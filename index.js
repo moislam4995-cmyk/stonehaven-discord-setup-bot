@@ -281,7 +281,7 @@ const departmentAppointmentCommand = new SlashCommandBuilder()
   ))
   .setDefaultMemberPermissions(null);
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers], rest: { timeout: 15000 } });
 
 const ownerRanks = ["Co-Founder & Principal", "Founder & Principal"];
 const normalizeServerName = name => String(name || "").normalize("NFKC").replace(/[\\u00A0\\u200B-\\u200D\\uFEFF]/g, " ").trim().replace(/\\s+/g, " ").toLowerCase();
@@ -1854,52 +1854,48 @@ All reviews and records must be handled fairly and confidentially.
         }
         return true;
       });
-      // Run small concurrent batches, but advance the visible counter as each
-      // individual Discord role request finishes instead of waiting for the batch.
-      const roleBatchSize = 3;
+      // Create roles sequentially so Discord rate limits and failures are visible.
+      // discord.js REST requests also have a 15-second timeout configured on the client.
       let rolesProcessed = rolesSkipped;
-      let progressUpdateQueue = Promise.resolve();
-      for (let start = 0; start < missingRoleDefinitions.length; start += roleBatchSize) {
-        const batch = missingRoleDefinitions.slice(start, start + roleBatchSize);
-        const batchNumber = Math.floor(start / roleBatchSize) + 1;
-        const batchTotal = Math.ceil(missingRoleDefinitions.length / roleBatchSize);
+      for (let index = 0; index < missingRoleDefinitions.length; index++) {
+        const roleData = missingRoleDefinitions[index];
+        const roleNumber = rolesProcessed + 1;
         await updateProgress(
           "roles",
           rolesProcessed,
           roleDefinitions.size,
-          `🔄 Creating batch ${batchNumber}/${batchTotal}`
+          `🔄 Creating role ${roleNumber}/${roleDefinitions.size}: ${roleData.name}`
         );
-        await Promise.allSettled(batch.map(async roleData => {
-          try {
-            console.log(`[sales-rebuild] Creating role "${roleData.name}".`);
-            const createdRole = await guild.roles.create({
-              name: roleData.name,
-              color: roleData.color,
-              hoist: true,
-              mentionable: false,
-              permissions: [],
-              reason: "Restore missing Stonehaven Sales Team role structure"
-            });
-            existingRoleNames.add(createdRole.name);
-            rolesCreated++;
-            rolesProcessed++;
-            console.log(`[sales-rebuild] Created role "${createdRole.name}" (${createdRole.id}).`);
-          } catch (error) {
-            const detail = error?.code ? `Discord code ${error.code}` : String(error?.message || error);
-            roleFailures.push(`${roleData.name}: ${detail}`);
-            rolesProcessed++;
-            console.error(`[sales-rebuild] Failed to create role "${roleData.name}":`, error);
-          }
-          progressUpdateQueue = progressUpdateQueue.then(() =>
-            updateProgress(
-              "roles",
-              Math.min(rolesProcessed, roleDefinitions.size),
-              roleDefinitions.size,
-              roleFailures.length ? `⚠️ ${roleFailures.length} failures` : `🔄 Batch ${batchNumber}/${batchTotal}`
-            )
-          );
-          await progressUpdateQueue;
-        }));
+        try {
+          console.log(`[sales-rebuild] Creating role "${roleData.name}".`);
+          const createdRole = await guild.roles.create({
+            name: roleData.name,
+            color: roleData.color,
+            hoist: true,
+            mentionable: false,
+            permissions: [],
+            reason: "Restore missing Stonehaven Sales Team role structure"
+          });
+          existingRoleNames.add(createdRole.name);
+          rolesCreated++;
+          rolesProcessed++;
+          console.log(`[sales-rebuild] Created role "${createdRole.name}" (${createdRole.id}).`);
+        } catch (error) {
+          const detail = [
+            error?.code ? `code=${error.code}` : null,
+            error?.status ? `status=${error.status}` : null,
+            error?.message || String(error)
+          ].filter(Boolean).join(" | ");
+          roleFailures.push(`${roleData.name}: ${detail}`);
+          rolesProcessed++;
+          console.error(`[sales-rebuild] Failed to create role "${roleData.name}": ${detail}`, error?.stack || error);
+        }
+        await updateProgress(
+          "roles",
+          Math.min(rolesProcessed, roleDefinitions.size),
+          roleDefinitions.size,
+          roleFailures.length ? `⚠️ ${roleFailures.length} failures` : `🔄 Processed ${rolesProcessed}/${roleDefinitions.size}`
+        );
       }
       await updateProgress("roles", roleDefinitions.size - roleFailures.length, roleDefinitions.size, roleFailures.length ? `⚠️ Complete · ${roleFailures.length} failed` : "✅ Complete");
 
