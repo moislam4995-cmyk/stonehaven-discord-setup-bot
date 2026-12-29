@@ -1598,6 +1598,56 @@ All reviews and records must be handled fairly and confidentially.
         return interaction.editReply("This command can only be used in the official Stonehaven Sales Team server.");
       }
       const guild = interaction.guild;
+
+      // Full Sales Team reset: remove old channels and manageable non-bot roles.
+      const existingChannels = await guild.channels.fetch();
+      const channelsToDelete = [...existingChannels.values()].filter(Boolean);
+      channelsToDelete.sort((a, b) => Number(a.type === 4) - Number(b.type === 4));
+      let channelsDeleted = 0;
+      for (const channel of channelsToDelete) {
+        await channel.delete("Approved full Stonehaven Sales Team rebuild");
+        channelsDeleted++;
+      }
+
+      const botMember = await guild.members.fetchMe();
+      const botHeldRoleIds = new Set(botMember.roles.cache.map(role => role.id));
+      const existingRoles = await guild.roles.fetch();
+      let rolesDeleted = 0;
+      for (const role of existingRoles.values()) {
+        if (!role || role.id === guild.id || role.managed || botHeldRoleIds.has(role.id) || !role.editable) continue;
+        await role.delete("Approved full Stonehaven Sales Team role reset");
+        rolesDeleted++;
+      }
+
+      const salesRoles = [
+        { name: "Founder & Principal", color: 0xC9A45C },
+        { name: "Co-Founder & Principal", color: 0xC9A45C },
+        { name: "Sales Director", color: 0xD4AF37 },
+        { name: "Sales Representative", color: 0x5865F2 },
+        { name: "Chief Sales Officer", color: 0xB8860B },
+        { name: "Deputy Sales Director", color: 0xB8860B },
+        { name: "Senior Sales Executive", color: 0xA67C52 },
+        { name: "Sales Executive", color: 0xA67C52 },
+        { name: "Sales Operations Manager", color: 0x8A6D3B },
+        { name: "Senior Sales Manager", color: 0x8A6D3B },
+        { name: "Sales Manager", color: 0x8A6D3B },
+        { name: "Assistant Sales Manager", color: 0x8A6D3B },
+        { name: "Senior Sales Supervisor", color: 0x777777 },
+        { name: "Sales Supervisor", color: 0x777777 }
+      ];
+      let rolesCreated = 0;
+      for (const roleData of salesRoles) {
+        await guild.roles.create({
+          name: roleData.name,
+          color: roleData.color,
+          hoist: true,
+          mentionable: false,
+          permissions: [],
+          reason: "Create approved Stonehaven Sales Team role set"
+        });
+        rolesCreated++;
+      }
+
       let categoriesCreated = 0;
       let channelsCreated = 0;
       let skipped = 0;
@@ -1673,7 +1723,7 @@ All reviews and records must be handled fairly and confidentially.
       await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
 
       return interaction.editReply(
-        `Sales Team channels checked. Created ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published/updated the full price catalogue in <#${catalogue.id}> and the discount guide in <#${discounts.id}>. No existing channels were deleted.`
+        `Full Sales Team rebuild complete. Deleted ${channelsDeleted} old channels and ${rolesDeleted} old manageable roles; created ${rolesCreated} roles, ${categoriesCreated} categories and ${channelsCreated} channels. Published the complete price catalogue in <#${catalogue.id}> and updated the discount policy in <#${discounts.id}>. Managed integration roles and roles held by the bot were preserved.`
       );
     }
 
