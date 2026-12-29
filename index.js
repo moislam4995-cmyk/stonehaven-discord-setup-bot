@@ -1785,8 +1785,9 @@ All reviews and records must be handled fairly and confidentially.
       await interaction.editReply("Starting Sales Team rebuild… loading existing channels.");
       await guild.channels.fetch();
       await interaction.editReply("Channels loaded. Loading existing roles…");
-      await guild.roles.fetch();
-      await interaction.editReply("Existing server structure loaded. Preparing Sales Team roles…");
+      const fetchedRoles = await guild.roles.fetch();
+      const existingRoleNames = new Set([...fetchedRoles.values()].map(role => role.name));
+      await interaction.editReply(`Existing server structure loaded. Preparing Sales Team roles… Found ${existingRoleNames.size} existing roles.`);
 
       const salesRoles = [
         { name: "Founder & Principal", color: 0xC9A45C },
@@ -1814,8 +1815,7 @@ All reviews and records must be handled fairly and confidentially.
       let rolesSkipped = 0;
       const roleFailures = [];
       for (const roleData of roleDefinitions.values()) {
-        const existingRole = guild.roles.cache.find(role => role.name === roleData.name);
-        if (existingRole) {
+        if (existingRoleNames.has(roleData.name)) {
           rolesSkipped++;
           continue;
         }
@@ -1932,10 +1932,15 @@ All reviews and records must be handled fairly and confidentially.
       await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
 
       const failureSummary = roleFailures.length
-        ? `\n\n**Roles not created (${roleFailures.length}):**\\n${roleFailures.slice(0, 15).map(item => "• " + item).join("\n")}${roleFailures.length > 15 ? `\n…and ${roleFailures.length - 15} more. See Railway logs for the complete list.` : ""}`
+        ? `\n\n**Roles not created (${roleFailures.length}):**\n${roleFailures.slice(0, 20).map(item => "• " + item).join("\n")}${roleFailures.length > 20 ? `\n…and ${roleFailures.length - 20} more. See Railway logs for the complete list.` : ""}`
+        : "";
+      const expectedRoles = roleDefinitions.size;
+      const detectedExisting = [...existingRoleNames].filter(name => roleDefinitions.has(name));
+      const skippedSummary = rolesSkipped
+        ? `\nSkipped ${rolesSkipped} roles because Discord returned matching names: ${detectedExisting.slice(0, 20).join(", ")}${detectedExisting.length > 20 ? ", …" : ""}`
         : "";
       return interaction.editReply(
-        `Sales Team setup complete. Nothing was deleted. Restored ${rolesCreated} missing roles, ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.${failureSummary}`
+        `Sales Team setup finished. Nothing was deleted. Expected ${expectedRoles} roles; created ${rolesCreated}, skipped ${rolesSkipped}, failed ${roleFailures.length}. Restored ${categoriesCreated} categories and ${channelsCreated} channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.${skippedSummary}${failureSummary}`
       );
     }
 
