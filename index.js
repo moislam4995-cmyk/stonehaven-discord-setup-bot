@@ -1899,7 +1899,7 @@ All reviews and records must be handled fairly and confidentially.
       await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
 
       return interaction.editReply(
-        `Full Sales Team rebuild complete. Deleted ${channelsDeleted} old channels and ${rolesDeleted} old manageable roles; created ${rolesCreated} roles, ${categoriesCreated} categories and ${channelsCreated} channels. Published the complete price catalogue in <#${catalogue.id}> and updated the discount policy in <#${discounts.id}>. Managed integration roles and roles held by the bot were preserved.`
+        `Safe Sales Team repair complete. Nothing was deleted. Created ${rolesCreated} missing roles, ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.`
       );
     }
 
