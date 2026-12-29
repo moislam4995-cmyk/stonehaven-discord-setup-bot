@@ -1821,7 +1821,8 @@ All reviews and records must be handled fairly and confidentially.
         }
         await interaction.editReply(`Creating Sales Team role: **${roleData.name}** (${rolesCreated + 1} pending).`);
         try {
-          const createdRole = await guild.roles.create({
+          console.log(`[sales-rebuild] Sending create-role request for "${roleData.name}".`);
+          const createRequest = guild.roles.create({
             name: roleData.name,
             color: roleData.color,
             hoist: true,
@@ -1829,12 +1830,17 @@ All reviews and records must be handled fairly and confidentially.
             permissions: [],
             reason: "Restore missing Stonehaven Sales Team role structure"
           });
+          const createdRole = await Promise.race([
+            createRequest,
+            new Promise((_, reject) => setTimeout(() => reject(new Error("Discord role creation did not respond within 20 seconds. Check the bot's Manage Roles permission and role hierarchy, then inspect Railway logs for [sales-rebuild].")), 20000))
+          ]);
           rolesCreated++;
           console.log(`[sales-rebuild] Created role "${createdRole.name}" (${createdRole.id}).`);
         } catch (error) {
           roleFailures.push(`${roleData.name}: ${error.code || error.message || "unknown Discord error"}`);
           console.error(`[sales-rebuild] Failed to create role "${roleData.name}":`, error);
-          await interaction.editReply(`Could not create **${roleData.name}**: ${String(error.message || error).slice(0, 500)}. Continuing with the remaining roles…`);
+          await interaction.editReply(`Could not create **${roleData.name}**: ${String(error.message || error).slice(0, 500)}. Stopping the role stage to avoid duplicate requests.`);
+          if (String(error.message || "").includes("did not respond within 20 seconds")) break;
         }
       }
       await interaction.editReply(`Role stage finished: created ${rolesCreated}, skipped ${rolesSkipped}, failed ${roleFailures.length}. Preparing channels…`);
