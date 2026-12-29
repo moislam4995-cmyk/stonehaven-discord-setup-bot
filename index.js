@@ -1822,7 +1822,7 @@ All reviews and records must be handled fairly and confidentially.
         await interaction.editReply(`Creating Sales Team role: **${roleData.name}** (${rolesCreated + 1} pending).`);
         try {
           console.log(`[sales-rebuild] Sending create-role request for "${roleData.name}".`);
-          const createRequest = guild.roles.create({
+          const createdRole = await guild.roles.create({
             name: roleData.name,
             color: roleData.color,
             hoist: true,
@@ -1830,17 +1830,15 @@ All reviews and records must be handled fairly and confidentially.
             permissions: [],
             reason: "Restore missing Stonehaven Sales Team role structure"
           });
-          const createdRole = await Promise.race([
-            createRequest,
-            new Promise((_, reject) => setTimeout(() => reject(new Error("Discord role creation did not respond within 20 seconds. Check the bot's Manage Roles permission and role hierarchy, then inspect Railway logs for [sales-rebuild].")), 20000))
-          ]);
           rolesCreated++;
           console.log(`[sales-rebuild] Created role "${createdRole.name}" (${createdRole.id}).`);
+          await interaction.editReply(`Sales Team roles: ${rolesCreated} created, ${rolesSkipped} already existed. Latest: **${createdRole.name}**.`);
         } catch (error) {
-          roleFailures.push(`${roleData.name}: ${error.code || error.message || "unknown Discord error"}`);
+          const detail = error.code ? `Discord code ${error.code}` : String(error.message || error);
+          roleFailures.push(`${roleData.name}: ${detail}`);
           console.error(`[sales-rebuild] Failed to create role "${roleData.name}":`, error);
-          await interaction.editReply(`Could not create **${roleData.name}**: ${String(error.message || error).slice(0, 500)}. Stopping the role stage to avoid duplicate requests.`);
-          if (String(error.message || "").includes("did not respond within 20 seconds")) break;
+          await interaction.editReply(`Could not create **${roleData.name}** (${detail.slice(0, 250)}). Continuing with the remaining roles…`);
+        }
         }
       }
       await interaction.editReply(`Role stage finished: created ${rolesCreated}, skipped ${rolesSkipped}, failed ${roleFailures.length}. Preparing channels…`);
@@ -1934,8 +1932,11 @@ All reviews and records must be handled fairly and confidentially.
       await upsertBotPost(catalogue, "🏅 Stonehaven Official Rank Packages", pricePosts);
       await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
 
+      const failureSummary = roleFailures.length
+        ? `\\n\\n**Roles not created (${roleFailures.length}):**\\n${roleFailures.slice(0, 15).map(item => "• " + item).join("\\n")}${roleFailures.length > 15 ? `\\n…and ${roleFailures.length - 15} more. See Railway logs for the complete list.` : ""}`
+        : "";
       return interaction.editReply(
-        `Sales Team setup complete. Nothing was deleted. Restored ${rolesCreated} missing roles, ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.`
+        `Sales Team setup complete. Nothing was deleted. Restored ${rolesCreated} missing roles, ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.${failureSummary}`
       );
     }
 
