@@ -1728,6 +1728,9 @@ All reviews and records must be handled fairly and confidentially.
         { name: "Senior Sales Supervisor", color: 0x777777 },
         { name: "Sales Supervisor", color: 0x777777 }
       ];
+      progress.roles.total = roleDefinitions.size;
+      progress.roles.current = rolesSkipped;
+      progress.roles.state = "🔄 Creating missing roles";
       let rolesCreated = 0;
       let rolesSkipped = 0;
       for (const roleData of salesRoles) {
@@ -1781,13 +1784,46 @@ All reviews and records must be handled fairly and confidentially.
       }
       const guild = interaction.guild;
 
+      // Live Discord embed: one progress bar for every rebuild area.
+      const progress = {
+        roles: { label: "Roles", current: 0, total: 1, state: "⏳ Waiting" },
+        categories: { label: "Categories", current: 0, total: (channelGroups.sales || []).length, state: "⏳ Waiting" },
+        channels: { label: "Channels", current: 0, total: (channelGroups.sales || []).reduce((sum, group) => sum + Math.max(0, group.length - 1), 0), state: "⏳ Waiting" },
+        ticket: { label: "Ticket panel", current: 0, total: 1, state: "⏳ Waiting" },
+        catalogue: { label: "Product catalogue", current: 0, total: 1, state: "⏳ Waiting" },
+        discounts: { label: "Discount policy", current: 0, total: 1, state: "⏳ Waiting" }
+      };
+      const bar = (current, total) => {
+        const ratio = total > 0 ? Math.max(0, Math.min(1, current / total)) : 1;
+        const filled = Math.round(ratio * 10);
+        return "▰".repeat(filled) + "▱".repeat(10 - filled);
+      };
+      const renderProgress = (title = "Stonehaven Sales Team Rebuild") => {
+        const lines = Object.values(progress).map(item => {
+          const percent = item.total > 0 ? Math.floor(Math.min(1, item.current / item.total) * 100) : 100;
+          return `**${item.label}** · ${item.state}\n${bar(item.current, item.total)} ${item.current}/${item.total} (${percent}%)`;
+        });
+        return new EmbedBuilder().setColor(0xC9A45C).setTitle("🛠️ " + title)
+          .setDescription(lines.join("\n\n"))
+          .setFooter({ text: "Existing roles, channels and messages are preserved." })
+          .setTimestamp();
+      };
+      const updateProgress = async (key, current, total, state) => {
+        progress[key].current = current;
+        progress[key].total = total;
+        progress[key].state = state;
+        await interaction.editReply({ content: "", embeds: [renderProgress()] });
+      };
+      await interaction.editReply({ content: "", embeds: [renderProgress("Preparing rebuild")] });
+
       // Safe, non-destructive repair: preserve all existing channels, messages and roles.
-      await interaction.editReply("Starting Sales Team rebuild… loading existing channels.");
       await guild.channels.fetch();
-      await interaction.editReply("Channels loaded. Loading existing roles…");
+      progress.categories.state = "⏳ Waiting";
+      progress.channels.state = "⏳ Waiting";
+      await updateProgress("roles", 0, 1, "🔄 Loading role list");
       const fetchedRoles = await guild.roles.fetch();
       const existingRoleNames = new Set([...fetchedRoles.values()].map(role => role.name));
-      await interaction.editReply(`Existing server structure loaded. Preparing Sales Team roles… Found ${existingRoleNames.size} existing roles.`);
+      await updateProgress("roles", 0, 1, `🔄 Found ${existingRoleNames.size} existing roles`);
 
       const salesRoles = [
         { name: "Founder & Principal", color: 0xC9A45C },
@@ -1825,9 +1861,8 @@ All reviews and records must be handled fairly and confidentially.
       // endpoint can stall when several create requests are queued concurrently.
       for (let index = 0; index < missingRoleDefinitions.length; index++) {
         const roleData = missingRoleDefinitions[index];
-        await interaction.editReply(
-          `Creating Sales Team roles: ${index}/${missingRoleDefinitions.length} processed. Next: **${roleData.name}**. ${rolesCreated} created, ${rolesSkipped} already existed, ${roleFailures.length} failed…`
-        );
+        progress.roles.state = `🔄 Creating: ${roleData.name}`;
+        await updateProgress("roles", rolesSkipped + index, roleDefinitions.size, progress.roles.state);
         try {
           console.log(`[sales-rebuild] Creating role "${roleData.name}" (${index + 1}/${missingRoleDefinitions.length}).`);
           const createdRole = await guild.roles.create({
@@ -1846,13 +1881,10 @@ All reviews and records must be handled fairly and confidentially.
           roleFailures.push(`${roleData.name}: ${detail}`);
           console.error(`[sales-rebuild] Failed to create role "${roleData.name}":`, error);
         }
-        await interaction.editReply(
-          `Creating Sales Team roles: ${index + 1}/${missingRoleDefinitions.length} processed. ${rolesCreated} created, ${rolesSkipped} already existed, ${roleFailures.length} failed…`
-        );
+        await updateProgress("roles", rolesSkipped + index + 1, roleDefinitions.size, roleFailures.length ? `⚠️ ${roleFailures.length} failures` : "🔄 Creating roles");
       }
-      await interaction.editReply(`Role stage finished: created ${rolesCreated}, skipped ${rolesSkipped}, failed ${roleFailures.length}. Preparing channels…`);
+      await updateProgress("roles", roleDefinitions.size - roleFailures.length, roleDefinitions.size, roleFailures.length ? `⚠️ Complete · ${roleFailures.length} failed` : "✅ Complete");
 
-      await interaction.editReply(`Roles ready. Restored ${rolesCreated} roles. Building categories and channels…`);
       let categoriesCreated = 0;
       let channelsCreated = 0;
       let skipped = 0;
@@ -1863,6 +1895,8 @@ All reviews and records must be handled fairly and confidentially.
           category = await guild.channels.create({ name: categoryName, type: 4, reason: "Rebuild missing Stonehaven Sales Team channels" });
           categoriesCreated++;
         }
+        progress.categories.current++;
+        await updateProgress("categories", progress.categories.current, progress.categories.total, "🔄 Creating categories");
         for (const channelName of channelNames) {
           const existing = guild.channels.cache.find(ch => ch.parentId === category.id && ch.name === channelName);
           if (existing) { skipped++; continue; }
@@ -1874,14 +1908,16 @@ All reviews and records must be handled fairly and confidentially.
             reason: "Rebuild missing Stonehaven Sales Team channels"
           });
           channelsCreated++;
-          if (channelsCreated % 10 === 0) {
-            await interaction.editReply(`Building Sales Team channels… ${channelsCreated} created so far; ${categoriesCreated} categories created.`);
-          }
+          await updateProgress("channels", channelsCreated + skipped, progress.channels.total, "🔄 Creating channels");
         }
       }
 
       const ticketChannel = guild.channels.cache.find(ch => ch.name === "open-sales-ticket" && ch.isTextBased());
       if (!ticketChannel) throw new Error("The open-sales-ticket channel could not be found.");
+
+      progress.categories.state = "✅ Complete";
+      progress.channels.state = "✅ Complete";
+      await interaction.editReply({ content: "", embeds: [renderProgress()] });
 
       const ticketPanel = new EmbedBuilder().setColor(0xC9A45C).setTitle("🛒 Stonehaven Sales • Open an Order")
         .setDescription("Press **Open Purchase Ticket** to request an item.\n\n• Robux payments only for Roblox ranks, departments and virtual benefits.\n• Payments must use Roblox-native checkout.\n• Staff will provide the correct purchase instructions.\n• Submit your Roblox transaction reference in the ticket.\n• An authorised staff member must manually verify the purchase before your order is marked paid.\n• Never send Robux or money directly to an individual.\n\nExternal USD payments are not accepted for Roblox benefits.")
@@ -1890,6 +1926,7 @@ All reviews and records must be handled fairly and confidentially.
       const panelMessages = await ticketChannel.messages.fetch({limit:30});
       const existingPanel = panelMessages.find(m => m.author.id === client.user.id && m.embeds.some(e => e.title === "🛒 Stonehaven Sales • Open an Order"));
       if (!existingPanel) await ticketChannel.send({embeds:[ticketPanel],components:[ticketPanelRow],allowedMentions:{parse:[]}});
+      await updateProgress("ticket", 1, 1, "✅ Published / already present");
 
       const catalogue = guild.channels.cache.find(ch => ch.name === "product-catalogue" && ch.isTextBased());
       const discounts = guild.channels.cache.find(ch => ch.name === "offers-and-promotions" && ch.isTextBased());
@@ -1939,7 +1976,9 @@ All reviews and records must be handled fairly and confidentially.
         else await channel.send({ embeds, allowedMentions: { parse: [] } });
       };
       await upsertBotPost(catalogue, "🏅 Stonehaven Official Rank Packages", pricePosts);
+      await updateProgress("catalogue", 1, 1, "✅ Published / updated");
       await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
+      await updateProgress("discounts", 1, 1, "✅ Published / updated");
 
       const failureSummary = roleFailures.length
         ? `\n\n**Roles not created (${roleFailures.length}):**\n${roleFailures.slice(0, 20).map(item => "• " + item).join("\n")}${roleFailures.length > 20 ? `\n…and ${roleFailures.length - 20} more. See Railway logs for the complete list.` : ""}`
