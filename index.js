@@ -1880,8 +1880,9 @@ All reviews and records must be handled fairly and confidentially.
         }
         return true;
       });
-      // Create roles sequentially so Discord rate limits and failures are visible.
-      // discord.js REST requests also have a 15-second timeout configured on the client.
+      // Create roles one at a time and let discord.js manage its own rate-limit queue.
+      // Do not race the REST request against a short timer: that does not cancel the
+      // queued request and can cause later iterations to pile up behind it.
       let rolesProcessed = rolesSkipped;
       for (let index = 0; index < missingRoleDefinitions.length; index++) {
         const roleData = missingRoleDefinitions[index];
@@ -1894,7 +1895,7 @@ All reviews and records must be handled fairly and confidentially.
         );
         try {
           console.log(`[sales-rebuild] Creating role "${roleData.name}".`);
-          const createRoleRequest = guild.roles.create({
+          const createdRole = await guild.roles.create({
             name: roleData.name,
             color: roleData.color,
             hoist: true,
@@ -1902,19 +1903,6 @@ All reviews and records must be handled fairly and confidentially.
             permissions: [],
             reason: "Restore missing Stonehaven Sales Team role structure"
           });
-          let timeoutHandle;
-          const createRoleTimeout = new Promise((_, reject) => {
-            timeoutHandle = setTimeout(
-              () => reject(new Error("Role creation exceeded 12 seconds; Discord API request did not settle.")),
-              12000
-            );
-          });
-          let createdRole;
-          try {
-            createdRole = await Promise.race([createRoleRequest, createRoleTimeout]);
-          } finally {
-            clearTimeout(timeoutHandle);
-          }
           existingRoleNames.add(createdRole.name);
           rolesCreated++;
           rolesProcessed++;
@@ -1928,6 +1916,11 @@ All reviews and records must be handled fairly and confidentially.
           roleFailures.push(`${roleData.name}: ${detail}`);
           rolesProcessed++;
           console.error(`[sales-rebuild] Failed to create role "${roleData.name}": ${detail}`, error?.stack || error);
+          // Stop on rate limits instead of sending more role-create requests.
+          if (error?.status === 429 || error?.code === 429) {
+            console.warn("[sales-rebuild] Stopping role creation after Discord rate limit.");
+            break;
+          }
         }
         await updateProgress(
           "roles",
