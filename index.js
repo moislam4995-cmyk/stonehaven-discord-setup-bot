@@ -62,6 +62,11 @@ const addLogChannelsCommand = new SlashCommandBuilder()
     .addChoices(...choices.map(([value,name]) => ({ name, value }))))
   .setDefaultMemberPermissions(null);
 
+const rebuildSalesCommand = new SlashCommandBuilder()
+  .setName("stonehaven-rebuild-sales")
+  .setDescription("Create missing Sales Team channels and publish the price list and discounts")
+  .setDefaultMemberPermissions(null);
+
 const adminAccessCommand = new SlashCommandBuilder()
   .setName("stonehaven-admin-access")
   .setDescription("Set private FA and PSA channel permissions in Stonehaven Administration")
@@ -294,6 +299,7 @@ const commandAccess = {
   "stonehaven-display-main-roles": { main: "Chairman of the Board" },
   "stonehaven-setup-channels": { all: "Chairman of the Board" },
   "stonehaven-add-log-channels": { all: "Chairman of the Board" },
+  "stonehaven-rebuild-sales": { sales: "Chairman of the Board" },
   "stonehaven-remove-user-roles": { all: "Chairman of the Board" },
   "stonehaven-admin-access": { admin: "Chairman of the Board" },
   "stonehaven-channel-permissions": { all: "Chairman of the Board" },
@@ -389,7 +395,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -455,7 +461,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-add-log-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-dept-appoint"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-add-log-channels", "stonehaven-rebuild-sales", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-dept-appoint"].includes(interaction.commandName)) return;
   await interaction.deferReply({ ephemeral: true });
   try {
     if (interaction.commandName === "stonehaven-founder-reset-server") {
@@ -1548,6 +1554,88 @@ All reviews and records must be handled fairly and confidentially.
         }
       }
       return interaction.editReply(`Log setup complete for ${choices.find(([value]) => value === key)?.[1]}. Created ${categoriesCreated} categories and ${channelsCreated} channels; skipped ${skipped} existing channels. No existing channels were deleted.`);
+    }
+
+
+    if (interaction.commandName === "stonehaven-rebuild-sales") {
+      if (interaction.guildId !== "1587583302666027122") {
+        return interaction.editReply("This command can only be used in the official Stonehaven Sales Team server.");
+      }
+      const guild = interaction.guild;
+      let categoriesCreated = 0;
+      let channelsCreated = 0;
+      let skipped = 0;
+      for (const group of (channelGroups.sales || [])) {
+        const [categoryName, ...channelNames] = group;
+        let category = guild.channels.cache.find(ch => ch.type === 4 && ch.name === categoryName);
+        if (!category) {
+          category = await guild.channels.create({ name: categoryName, type: 4, reason: "Rebuild missing Stonehaven Sales Team channels" });
+          categoriesCreated++;
+        }
+        for (const channelName of channelNames) {
+          const existing = guild.channels.cache.find(ch => ch.parentId === category.id && ch.name === channelName);
+          if (existing) { skipped++; continue; }
+          const isVoice = channelName !== channelName.toLowerCase();
+          await guild.channels.create({
+            name: channelName,
+            type: isVoice ? 2 : 0,
+            parent: category.id,
+            reason: "Rebuild missing Stonehaven Sales Team channels"
+          });
+          channelsCreated++;
+        }
+      }
+
+      const catalogue = guild.channels.cache.find(ch => ch.name === "product-catalogue" && ch.isTextBased());
+      const discounts = guild.channels.cache.find(ch => ch.name === "offers-and-promotions" && ch.isTextBased());
+      if (!catalogue || !discounts) throw new Error("The product-catalogue or offers-and-promotions channel could not be found after channel creation.");
+
+      const pricePosts = [
+        new EmbedBuilder().setColor(0xC9A45C).setTitle("🏅 Stonehaven Official Rank Packages").setDescription(
+          "**INTERNAL SELLER PRICE LIST**\n**Currency guide: $1 = 100 Robux (R$)**\n\n" +
+          "Superintendent (SI) — **$20 / 2,000 R$**\nDeputy Chairperson (DCP) — **$40 / 4,000 R$**\nChairperson (CP) — **$60 / 6,000 R$**\nDeputy Facility Director (DFD) — **$100 / 10,000 R$**\nFacility Director (FD) — **$150 / 15,000 R$**\nCommunity Advisory Council (CAC) — **$200 / 20,000 R$**\nSenior Community Advisory Council (SCAC) — **$250 / 25,000 R$**\nDeputy Commissioner (DC) — **$300 / 30,000 R$**\nCommissioner (COM) — **$350 / 35,000 R$**\nSenior Commissioner (SC) — **$400 / 40,000 R$**\nBoard of Governors (BoG) — **$500 / 50,000 R$**\nAssistant Chief of Staff (ACoS) — **$550 / 55,000 R$**\nDeputy Chief of Staff (DCoS) — **$600 / 60,000 R$**\nChief of Staff (CoS) — **$700 / 70,000 R$**\nDeputy Board Director (DBD) — **$800 / 80,000 R$**\nBoard Director (BD) — **$900 / 90,000 R$**\nBoard of Directors (BoD) — **$1,000 / 100,000 R$**\n\nFounder & Principal, Co-Founder & Principal and Sales Team membership are **not for sale**."
+        ).setFooter({text:"Proposed catalogue prices • Rank changes require authorised approval."}),
+        new EmbedBuilder().setColor(0xC9A45C).setTitle("🏢 Department Packages & Training").setDescription(
+          "**DEPARTMENT PACKAGES**\nCorrectional Relations (CR) — **$100 / 10,000 R$**\nEvents & Activities Team (EAT) — **$105 / 10,500 R$**\nCommunications & Media (C&M) — **$110 / 11,000 R$**\nPersonnel Support Agency (PSA) — **$115 / 11,500 R$**\nFacility Administration (FA) — **$125 / 12,500 R$**\nStaff Standards Department (SSD) — **$135 / 13,500 R$**\nIntelligence & Investigations (I&I) — **$145 / 14,500 R$**\nFacility Command (FC) — **$150 / 15,000 R$**\nSales Team (ST) — **NOT FOR SALE**\n\n" +
+          "**TRAINING & CERTIFICATIONS**\nAdvanced High Rank (AHR) — **$50 / 5,000 R$**\nSuper High Rank (SHR) — **$50 / 5,000 R$**\n\nAHR provides advanced leadership, procedures and operational development. SHR is a separate, more comprehensive executive programme with multi-department leadership development, higher-priority promotion reviews, executive meeting eligibility and exclusive SHR sessions. Neither guarantees promotion or appointment."
+        ).setFooter({text:"Department appointments and training benefits remain subject to approval."}),
+        new EmbedBuilder().setColor(0xC9A45C).setTitle("🎤 Hosting Privileges").setDescription(
+          "Priority Host — 7 days: **$5 / 500 R$**\nPriority Host — 30 days: **$15 / 1,500 R$**\nPriority Host — Permanent: **$60 / 6,000 R$**\n\nElite Host — 7 days: **$10 / 1,000 R$**\nElite Host — 30 days: **$30 / 3,000 R$**\nElite Host — Permanent: **$120 / 12,000 R$**\n\nAll hosting privileges are subject to session rules and leadership approval."
+        ),
+        new EmbedBuilder().setColor(0xC9A45C).setTitle("👔 Uniforms, Equipment & Vehicles").setDescription(
+          "**UNIFORMS & APPEARANCE**\nStandard Uniform Design — **$5 / 500 R$**\nSpecialist Uniform Design — **$10 / 1,000 R$**\nFormal Uniform Design — **$15 / 1,500 R$**\nCustom Department Patch — **$5 / 500 R$**\nCustom Nameplate — **$3 / 300 R$**\nUniform Bundle — **$20 / 2,000 R$**\n\n" +
+          "**DUTY EQUIPMENT**\nBasic Duty Equipment — **$5 / 500 R$**\nCommunication Equipment — **$8 / 800 R$**\nSecurity Equipment Package — **$15 / 1,500 R$**\nEmergency Response Equipment — **$20 / 2,000 R$**\nSpecialist Equipment Bundle — **$30 / 3,000 R$**\n\n" +
+          "**VEHICLES**\nStandard Patrol Vehicle — **$5 / 500 R$**\nTransport Vehicle — **$10 / 1,000 R$**\nSecurity Vehicle — **$15 / 1,500 R$**\nEmergency Response Vehicle — **$20 / 2,000 R$**\nPremium Vehicle Collection — **$35 / 3,500 R$**"
+        ),
+        new EmbedBuilder().setColor(0xC9A45C).setTitle("🏗️ Facility Services, Executive Cosmetics & Bundles").setDescription(
+          "**FACILITY SERVICES**\nPrivate Facility Tour — **$5 / 500 R$**\nPrivate Training Room — **$8 / 800 R$**\nPrivate Event Room — **$10 / 1,000 R$**\nCustom Facility Announcement — **$5 / 500 R$**\nCustom Facility Signage — **$10 / 1,000 R$**\nFacility Branding Package — **$25 / 2,500 R$**\nCustom Facility Interior Package — **$50 / 5,000 R$**\n\n" +
+          "**EXECUTIVE COSMETICS**\nExecutive Uniform — **$15 / 1,500 R$**\nExecutive Office Decoration — **$20 / 2,000 R$**\nPersonalised Office Nameplate — **$10 / 1,000 R$**\nExecutive Vehicle Cosmetic — **$20 / 2,000 R$**\nExecutive Appearance Bundle — **$40 / 4,000 R$**\nExecutive Office Design Bundle — **$60 / 6,000 R$**\n\n" +
+          "**SPECIAL BUNDLES**\nNewcomer — **$5 / 500 R$**\nSecurity — **$20 / 2,000 R$**\nUniform — **$25 / 2,500 R$**\nVehicle — **$30 / 3,000 R$**\nPremium Staff — **$50 / 5,000 R$**\nExecutive-Themed — **$75 / 7,500 R$**\nUltimate Stonehaven — **$150 / 15,000 R$**"
+        ).setFooter({text:"All prices are proposed. Products must exist and be available before being advertised."})
+      ];
+
+      const discountPost = new EmbedBuilder().setColor(0xC9A45C).setTitle("🏷️ Stonehaven Special Discounts & Offers")
+        .setDescription(
+          "**IMPORTANT: PROPOSED DISCOUNTS — NOT ACTIVE UNTIL LEADERSHIP APPROVES AND ANNOUNCES THEM.**\n\n" +
+          "**CUSTOMER DISCOUNTS**\nFirst-time customers — **5% OFF**\nReturning customers — **10% OFF**\nPurchases over $100 — **15% OFF**\nPurchases over $250 — **20% OFF**\nPurchases over $500 — **25% OFF**\n\n" +
+          "**LIMITED-TIME OFFERS**\nWeekend Sale — **10% OFF**\nMonthly Special — **15% OFF**\nHoliday Promotion — **20% OFF**\nAnniversary Sale — **25% OFF**\nGrand Opening Promotion — **30% OFF**\n\n" +
+          "**BUNDLE DISCOUNTS**\n2 eligible products — **5% OFF**\n3 eligible products — **10% OFF**\n4 eligible products — **15% OFF**\n5 eligible products — **20% OFF**\n\n" +
+          "**PREMIUM CUSTOMER OFFERS**\nVIP Customer — **5% OFF**\nReturning VIP — **10% OFF**\nPremium Customer — **15% OFF**\nExecutive Package Customer — **20% OFF**\n\n" +
+          "**SELLER RULES**\n• Obtain approval before offering any discount.\n• Do not combine discounts unless authorised.\n• Record every discounted order.\n• Promotions need approved start and end dates.\n• Never advertise an inactive offer."
+        ).setFooter({text:"Internal seller reference • Only leadership-activated offers may be advertised."});
+
+      const upsertBotPost = async (channel, title, embeds) => {
+        const recent = await channel.messages.fetch({ limit: 50 });
+        const existing = recent.find(message => message.author.id === client.user.id && message.embeds.some(embed => embed.title === title));
+        if (existing) await existing.edit({ embeds, allowedMentions: { parse: [] } });
+        else await channel.send({ embeds, allowedMentions: { parse: [] } });
+      };
+      await upsertBotPost(catalogue, "🏅 Stonehaven Official Rank Packages", pricePosts);
+      await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
+
+      return interaction.editReply(
+        `Sales Team channels checked. Created ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published/updated the full price catalogue in <#${catalogue.id}> and the discount guide in <#${discounts.id}>. No existing channels were deleted.`
+      );
     }
 
     if (interaction.commandName === "stonehaven-setup-channels") {
