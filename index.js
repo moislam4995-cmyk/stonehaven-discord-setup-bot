@@ -64,7 +64,7 @@ const addLogChannelsCommand = new SlashCommandBuilder()
 
 const rebuildSalesCommand = new SlashCommandBuilder()
   .setName("stonehaven-rebuild-sales")
-  .setDescription("Create missing Sales Team channels and publish the price list and discounts")
+  .setDescription("Safely add missing Sales Team channels and publish missing sales panels; never delete existing content")
   .setDefaultMemberPermissions(null);
 
 const adminAccessCommand = new SlashCommandBuilder()
@@ -1778,25 +1778,9 @@ All reviews and records must be handled fairly and confidentially.
       }
       const guild = interaction.guild;
 
-      // Full Sales Team reset: remove old channels and manageable non-bot roles.
-      const existingChannels = await guild.channels.fetch();
-      const channelsToDelete = [...existingChannels.values()].filter(Boolean);
-      channelsToDelete.sort((a, b) => Number(a.type === 4) - Number(b.type === 4));
-      let channelsDeleted = 0;
-      for (const channel of channelsToDelete) {
-        await channel.delete("Approved full Stonehaven Sales Team rebuild");
-        channelsDeleted++;
-      }
-
-      const botMember = await guild.members.fetchMe();
-      const botHeldRoleIds = new Set(botMember.roles.cache.map(role => role.id));
-      const existingRoles = await guild.roles.fetch();
-      let rolesDeleted = 0;
-      for (const role of existingRoles.values()) {
-        if (!role || role.id === guild.id || role.managed || botHeldRoleIds.has(role.id) || !role.editable) continue;
-        await role.delete("Approved full Stonehaven Sales Team role reset");
-        rolesDeleted++;
-      }
+      // Safe, non-destructive repair: preserve all existing channels, messages and roles.
+      await guild.channels.fetch();
+      await guild.roles.fetch();
 
       const salesRoles = [
         { name: "Founder & Principal", color: 0xC9A45C },
@@ -1816,13 +1800,15 @@ All reviews and records must be handled fairly and confidentially.
       ];
       let rolesCreated = 0;
       for (const roleData of salesRoles) {
+        const existingRole = guild.roles.cache.find(role => role.name === roleData.name);
+        if (existingRole) continue;
         await guild.roles.create({
           name: roleData.name,
           color: roleData.color,
           hoist: true,
           mentionable: false,
           permissions: [],
-          reason: "Create approved Stonehaven Sales Team role set"
+          reason: "Create missing Stonehaven Sales Team role"
         });
         rolesCreated++;
       }
