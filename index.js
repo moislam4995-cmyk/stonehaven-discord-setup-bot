@@ -1798,8 +1798,14 @@ All reviews and records must be handled fairly and confidentially.
         { name: "Senior Sales Supervisor", color: 0x777777 },
         { name: "Sales Supervisor", color: 0x777777 }
       ];
+      // Restore every role defined for the Sales Team, including rank,
+      // department and specialist sales roles, plus the 14 authority roles above.
+      const roleDefinitions = new Map(salesRoles.map(role => [role.name, role]));
+      for (const name of rolesFor("sales")) {
+        if (!roleDefinitions.has(name)) roleDefinitions.set(name, { name, color: 0x777777 });
+      }
       let rolesCreated = 0;
-      for (const roleData of salesRoles) {
+      for (const roleData of roleDefinitions.values()) {
         const existingRole = guild.roles.cache.find(role => role.name === roleData.name);
         if (existingRole) continue;
         await guild.roles.create({
@@ -1808,7 +1814,7 @@ All reviews and records must be handled fairly and confidentially.
           hoist: true,
           mentionable: false,
           permissions: [],
-          reason: "Create missing Stonehaven Sales Team role"
+          reason: "Restore missing Stonehaven Sales Team role structure"
         });
         rolesCreated++;
       }
@@ -1899,7 +1905,7 @@ All reviews and records must be handled fairly and confidentially.
       await upsertBotPost(discounts, "🏷️ Stonehaven Special Discounts & Offers", [discountPost]);
 
       return interaction.editReply(
-        `Safe Sales Team repair complete. Nothing was deleted. Created ${rolesCreated} missing roles, ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.`
+        `Sales Team setup complete. Nothing was deleted. Restored ${rolesCreated} missing roles, ${categoriesCreated} missing categories and ${channelsCreated} missing channels; skipped ${skipped} existing channels. Published or updated the ticket panel in <#${ticketChannel.id}>, the catalogue in <#${catalogue.id}> and the discount policy in <#${discounts.id}>.`
       );
     }
 
