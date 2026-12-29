@@ -1821,13 +1821,15 @@ All reviews and records must be handled fairly and confidentially.
         }
         return true;
       });
-      // Discord rate-limits role creation. Small concurrent batches let discord.js
-      // manage its REST queue without wasting time editing the interaction per role.
-      const roleBatchSize = 5;
-      for (let offset = 0; offset < missingRoleDefinitions.length; offset += roleBatchSize) {
-        const batch = missingRoleDefinitions.slice(offset, offset + roleBatchSize);
-        const results = await Promise.allSettled(batch.map(async roleData => {
-          console.log(`[sales-rebuild] Creating role "${roleData.name}".`);
+      // Create roles sequentially and report before each request. Discord's role
+      // endpoint can stall when several create requests are queued concurrently.
+      for (let index = 0; index < missingRoleDefinitions.length; index++) {
+        const roleData = missingRoleDefinitions[index];
+        await interaction.editReply(
+          `Creating Sales Team roles: ${index}/${missingRoleDefinitions.length} processed. Next: **${roleData.name}**. ${rolesCreated} created, ${rolesSkipped} already existed, ${roleFailures.length} failed…`
+        );
+        try {
+          console.log(`[sales-rebuild] Creating role "${roleData.name}" (${index + 1}/${missingRoleDefinitions.length}).`);
           const createdRole = await guild.roles.create({
             name: roleData.name,
             color: roleData.color,
@@ -1837,23 +1839,15 @@ All reviews and records must be handled fairly and confidentially.
             reason: "Restore missing Stonehaven Sales Team role structure"
           });
           existingRoleNames.add(createdRole.name);
+          rolesCreated++;
           console.log(`[sales-rebuild] Created role "${createdRole.name}" (${createdRole.id}).`);
-          return createdRole;
-        }));
-        for (let i = 0; i < results.length; i++) {
-          const result = results[i];
-          if (result.status === "fulfilled") {
-            rolesCreated++;
-          } else {
-            const roleName = batch[i].name;
-            const error = result.reason;
-            const detail = error?.code ? `Discord code ${error.code}` : String(error?.message || error);
-            roleFailures.push(`${roleName}: ${detail}`);
-            console.error(`[sales-rebuild] Failed to create role "${roleName}":`, error);
-          }
+        } catch (error) {
+          const detail = error?.code ? `Discord code ${error.code}` : String(error?.message || error);
+          roleFailures.push(`${roleData.name}: ${detail}`);
+          console.error(`[sales-rebuild] Failed to create role "${roleData.name}":`, error);
         }
         await interaction.editReply(
-          `Creating Sales Team roles: ${Math.min(offset + batch.length, missingRoleDefinitions.length)}/${missingRoleDefinitions.length} processed. ${rolesCreated} created, ${rolesSkipped} already existed, ${roleFailures.length} failed…`
+          `Creating Sales Team roles: ${index + 1}/${missingRoleDefinitions.length} processed. ${rolesCreated} created, ${rolesSkipped} already existed, ${roleFailures.length} failed…`
         );
       }
       await interaction.editReply(`Role stage finished: created ${rolesCreated}, skipped ${rolesSkipped}, failed ${roleFailures.length}. Preparing channels…`);
