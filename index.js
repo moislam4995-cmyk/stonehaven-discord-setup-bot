@@ -1226,7 +1226,7 @@ All reviews and records must be handled fairly and confidentially.
       const deptCodes = key === "main" ? ["PSA","I&I","FA","CR","EAT","FC","SSD","C&M"] :
         key === "admin" ? ["PSA","FA"] :
         key === "intelligence" ? ["I&I"] :
-        key === "headquarters" ? ["CR","EAT","FC","C&M"] : ["SSD"];
+        key === "headquarters" ? ["CR","EAT","FC","C&M"] : key === "sales" ? ["ST"] : ["SSD"];
       const deptRoles = Object.fromEntries(deptCodes.map(code => [code,
         guild.roles.cache.filter(role => role.name.startsWith(code + " ")).map(role => role)
       ]));
