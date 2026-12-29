@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, ChannelType } = require("discord.js");
+const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ChannelType } = require("discord.js");
 const { ranks, rolesFor, channelGroups } = require("./templates");
 
 const token = process.env.DISCORD_TOKEN;
@@ -514,7 +514,19 @@ client.on("interactionCreate", async interaction => {
         new ButtonBuilder().setCustomId("stonehaven_sales_reject").setLabel("Reject Payment").setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId("stonehaven_sales_close").setLabel("Close Ticket").setStyle(ButtonStyle.Secondary)
       );
-      await ticket.send({content:interaction.user.toString()+" • Sales staff",embeds:[embed],components:[controls],allowedMentions:{users:[interaction.user.id],roles:[]}});
+      const salesPingRoles = ["Sales Representative","Sales Supervisor","Sales Manager"];
+      const pingIds = salesPingRoles.map(name => guild.roles.cache.find(role => role.name === name)?.id).filter(Boolean);
+      const statusMenu = new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
+        .setCustomId("stonehaven_sales_order_status")
+        .setPlaceholder("Update order status (staff only)")
+        .addOptions(
+          {label:"Given",value:"given",description:"Mark the purchased item / service as fulfilled",emoji:"📦"},
+          {label:"Rejected",value:"rejected",description:"Reject the order or request",emoji:"⛔"},
+          {label:"Hold",value:"hold",description:"Place the order on hold",emoji:"⏸️"},
+          {label:"Pending",value:"pending",description:"Return the order to pending review",emoji:"⏳"},
+          {label:"Refund",value:"refund",description:"Record a refund decision",emoji:"💸"}
+        ));
+      await ticket.send({content:interaction.user.toString()+" "+pingIds.map(id=>"<@&"+id+">").join(" "),embeds:[embed],components:[controls,statusMenu],allowedMentions:{users:[interaction.user.id],roles:pingIds}});
       const log = guild.channels.cache.find(ch => ch.name === "order-created-logs" && ch.isTextBased());
       if (log) await log.send({embeds:[new EmbedBuilder().setColor(0xC9A45C).setTitle("New Stonehaven order").addFields({name:"Order ID",value:orderId,inline:true},{name:"Customer",value:interaction.user.tag+" ("+interaction.user.id+")"},{name:"Item",value:item},{name:"Amount",value:amount.toLocaleString("en-US")+" R$",inline:true},{name:"Ticket",value:ticket.toString()},{name:"Status",value:"Pending"}).setTimestamp()],allowedMentions:{parse:[]}});
       return interaction.editReply("Your order ticket is ready: " + ticket.toString());
@@ -540,6 +552,9 @@ client.on("interactionCreate", async interaction => {
       await ticket.send({embeds:[new EmbedBuilder().setColor(0xD4AF37).setTitle("Payment reference submitted").addFields({name:"Submitted by",value:interaction.user.toString()},{name:"Roblox reference",value:transaction},{name:"Evidence / confirmation",value:evidence},{name:"Verification",value:"Awaiting manual verification by authorised Stonehaven sales staff."}).setTimestamp()],allowedMentions:{parse:[]}});
       const log = interaction.guild.channels.cache.find(ch => ch.name === "payment-submission-logs" && ch.isTextBased());
       if (log) await log.send({content:"Payment reference submitted in "+ticket.toString()+" by "+interaction.user.toString()+". Manual verification required.",allowedMentions:{parse:[]}});
+      const escalationIds = ["Sales Supervisor","Sales Manager","Sales Director"].map(name => interaction.guild.roles.cache.find(role => role.name === name)?.id).filter(Boolean);
+      const escalation = interaction.guild.channels.cache.find(ch => ch.name === "payment-verification-logs" && ch.isTextBased());
+      if (escalation && escalationIds.length) await escalation.send({content:escalationIds.map(id=>"<@&"+id+">").join(" ")+" Payment reference needs manual review in "+ticket.toString()+".",allowedMentions:{roles:escalationIds}});
       return interaction.editReply("Your payment reference has been submitted. Staff must verify it manually through Roblox before marking the order as paid.");
     }
 
@@ -586,6 +601,36 @@ client.on("interactionCreate", async interaction => {
     return interaction.reply({content:message,ephemeral:true}).catch(()=>{});
   }
 });
+
+
+    if (interaction.isStringSelectMenu() && interaction.customId === "stonehaven_sales_order_status") {
+      await interaction.deferReply({ephemeral:true});
+      const ticket = interaction.channel;
+      if (!ticket || !ticket.topic?.includes("STONEHAVEN_ORDER|")) return interaction.editReply("This is not a Stonehaven order ticket.");
+      const staffNames = ["Founder & Principal","Co-Founder & Principal","Sales Director","Chief Sales Officer","Deputy Sales Director","Senior Sales Executive","Sales Executive","Sales Operations Manager","Senior Sales Manager","Sales Manager","Assistant Sales Manager","Senior Sales Supervisor","Sales Supervisor","Sales Representative"];
+      const member = await interaction.guild.members.fetch(interaction.user.id);
+      if (!member.roles.cache.some(role => staffNames.includes(role.name))) return interaction.editReply("Only authorised Sales Team staff can update order status.");
+      const nextStatus = interaction.values[0];
+      const previousStatus = ticket.topic.match(/status=([a-z]+)/)?.[1] || "pending";
+      const customerId = ticket.topic.match(/customer=(\d+)/)?.[1] || "unknown";
+      const messages = await ticket.messages.fetch({limit:100});
+      const orderId = messages.find(m => m.author.id === client.user.id && m.embeds[0]?.title?.startsWith("🧾 Stonehaven Order "))?.embeds[0]?.title?.replace("🧾 Stonehaven Order ","") || ticket.name;
+      const labels = {given:"Given / Fulfilled",rejected:"Rejected",hold:"On Hold",pending:"Pending",refund:"Refund"};
+      const colours = {given:0x57F287,rejected:0xED4245,hold:0xFEE75C,pending:0x5865F2,refund:0xEB459E};
+      await ticket.setTopic((ticket.topic||"").replace(/status=[a-z]+/,"status="+nextStatus));
+      const update = new EmbedBuilder().setColor(colours[nextStatus]).setTitle("Order status updated")
+        .addFields({name:"Order ID",value:orderId,inline:true},{name:"Customer",value:customerId==="unknown"?"Unknown":"<@"+customerId+">",inline:true},{name:"Previous status",value:previousStatus,inline:true},{name:"New status",value:labels[nextStatus]},{name:"Updated by",value:interaction.user.tag+" ("+interaction.user.id+")"},{name:"Action",value:nextStatus==="refund"?"Refund recorded for staff follow-up; this does not issue a Roblox refund.":nextStatus==="given"?"Order marked as fulfilled.":nextStatus==="rejected"?"Order marked as rejected.":nextStatus==="hold"?"Order placed on hold.":"Order returned to pending."}).setTimestamp();
+      await ticket.send({embeds:[update],allowedMentions:{parse:[]}});
+      const logName = nextStatus==="refund" ? "refund-logs" : nextStatus==="given" ? "order-fulfilment-logs" : "payment-verification-logs";
+      const log = interaction.guild.channels.cache.find(ch => ch.name===logName && ch.isTextBased());
+      if (log) await log.send({embeds:[update],content:"Order status changed in "+ticket.toString()+".",allowedMentions:{parse:[]}});
+      if (nextStatus==="refund") {
+        const managers = ["Sales Manager","Sales Director"].map(name=>interaction.guild.roles.cache.find(role=>role.name===name)?.id).filter(Boolean);
+        const refundLog = interaction.guild.channels.cache.find(ch=>ch.name==="refund-logs" && ch.isTextBased());
+        if (refundLog && managers.length) await refundLog.send({content:managers.map(id=>"<@&"+id+">").join(" ")+" Refund decision requires review for "+orderId+" in "+ticket.toString()+". No refund has been automatically issued.",allowedMentions:{roles:managers}});
+      }
+      return interaction.editReply("Order status updated to **"+labels[nextStatus]+"** and logged. Any refund must be handled through Roblox's official refund process.");
+    }
 
 client.on("interactionCreate", async interaction => {
   if (interaction.isAutocomplete()) {
