@@ -344,8 +344,8 @@ function memberHasDepartment(member, code) {
 }
 
 function commandAccessError(interaction) {
-  const serverKey = serverIds[interaction.guild?.id] || serverNames[normalizeServerName(interaction.guild?.name)];
-  if (!serverKey) return `Server check failed. Detected server ID: ${interaction.guild?.id || "none"}; server name: ${interaction.guild?.name || "none"}.`;
+  const serverKey = serverIds[interaction.guildId] || serverIds[interaction.guild?.id] || serverNames[normalizeServerName(interaction.guild?.name)];
+  if (!serverKey) return "This command can only be used in an official Stonehaven server.";
   if (["stonehaven-session-signup","stonehaven-session-attendance"].includes(interaction.commandName)) return serverKey === "main" ? null : "Session management is only available in the Main server.";
 
   // The Discord server owner and the two principals bypass rank and department checks.
