@@ -552,7 +552,9 @@ client.on("interactionCreate", async interaction => {
       const isStaff = member.roles.cache.some(role => staffNames.includes(role.name));
       if (!isStaff) return interaction.editReply("Only authorised Stonehaven Sales Team staff can process or close orders.");
       const customerId = ticket.topic.match(/customer=(\d+)/)?.[1];
-      const orderId = ticket.messages.cache.find(m => m.author.id === client.user.id && m.embeds[0]?.title?.startsWith("🧾 Stonehaven Order "))?.embeds[0]?.title?.replace("🧾 Stonehaven Order ","") || ticket.name;
+      const ticketMessages = await ticket.messages.fetch({limit:100});
+      const orderId = ticketMessages.find(m => m.author.id === client.user.id && m.embeds[0]?.title?.startsWith("🧾 Stonehaven Order "))?.embeds[0]?.title?.replace("🧾 Stonehaven Order ","") || ticket.name;
+      const currentStatus = ticket.topic.match(/status=([a-z]+)/)?.[1] || "pending";
       const action = interaction.customId;
       if (action === "stonehaven_sales_close") {
         await ticket.send({content:"🔒 Ticket closed by "+interaction.user.toString()+".",allowedMentions:{parse:[]}});
@@ -561,7 +563,8 @@ client.on("interactionCreate", async interaction => {
         return interaction.editReply("Ticket closed. The channel has been retained as the order record.");
       }
       if (action === "stonehaven_sales_mark_paid") {
-        const hasPaymentSubmission = (await ticket.messages.fetch({limit:100})).some(m => m.embeds.some(e => e.title === "Payment reference submitted"));
+        if (currentStatus !== "pending") return interaction.editReply("This order is already marked as " + currentStatus + ".");
+        const hasPaymentSubmission = ticketMessages.some(m => m.embeds.some(e => e.title === "Payment reference submitted"));
         if (!hasPaymentSubmission) return interaction.editReply("No customer payment reference has been submitted yet.");
         await ticket.send({embeds:[new EmbedBuilder().setColor(0x57F287).setTitle("✅ Order marked as paid").setDescription("Staff member: "+interaction.user.toString()+"\n\n**Important:** This action records staff confirmation only. The verifier must first independently confirm the Roblox transaction in Roblox's official transaction/purchase records.").addFields({name:"Order ID",value:orderId},{name:"Customer",value:"<@"+customerId+">"},{name:"Verified by",value:interaction.user.tag},{name:"Status",value:"Verified by staff • Ready for fulfilment"}).setTimestamp()],allowedMentions:{parse:[]}});
         await ticket.setTopic((ticket.topic||"").replace("status=pending","status=paid"));
@@ -569,6 +572,7 @@ client.on("interactionCreate", async interaction => {
         if (log) await log.send({embeds:[new EmbedBuilder().setColor(0x57F287).setTitle("Payment manually verified").addFields({name:"Order",value:orderId},{name:"Customer",value:"<@"+customerId+">"},{name:"Verified by",value:interaction.user.tag},{name:"Ticket",value:ticket.toString()},{name:"Status",value:"Paid • Fulfilment pending"}).setTimestamp()],allowedMentions:{parse:[]}});
         return interaction.editReply("Order marked as paid and recorded. Fulfilment can now proceed.");
       }
+      if (currentStatus !== "pending") return interaction.editReply("This order is already marked as " + currentStatus + ".");
       await ticket.send({embeds:[new EmbedBuilder().setColor(0xED4245).setTitle("Payment rejected").addFields({name:"Order",value:orderId},{name:"Rejected by",value:interaction.user.tag},{name:"Status",value:"Payment rejected • Contact customer"}).setTimestamp()],allowedMentions:{parse:[]}});
       await ticket.setTopic((ticket.topic||"").replace("status=pending","status=rejected"));
       const log = interaction.guild.channels.cache.find(ch => ch.name === "payment-verification-logs" && ch.isTextBased());
