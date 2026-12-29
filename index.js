@@ -283,6 +283,32 @@ const departmentAppointmentCommand = new SlashCommandBuilder()
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers], rest: { timeout: 15000 } });
 
+// Diagnostic logging for Discord REST traffic. These events help distinguish
+// requests queued by rate limits from requests that reach Discord and fail.
+client.rest.on("debug", message => {
+  if (/role|rate|429|request|response/i.test(String(message))) {
+    console.log(`[discord-rest:debug] ${String(message).slice(0, 1000)}`);
+  }
+});
+client.rest.on("rateLimited", info => {
+  console.warn("[discord-rest:rateLimited]", JSON.stringify(info, (key, value) =>
+    typeof value === "bigint" ? value.toString() : value
+  ).slice(0, 2000));
+});
+client.rest.on("response", data => {
+  const response = data?.response;
+  console.log("[discord-rest:response]", JSON.stringify({
+    method: data?.request?.method,
+    route: data?.request?.route,
+    status: response?.status,
+    retries: data?.retries,
+    latency: data?.latency
+  }));
+});
+client.rest.on("invalidRequestWarning", data => {
+  console.warn("[discord-rest:invalidRequestWarning]", JSON.stringify(data).slice(0, 2000));
+});
+
 const ownerRanks = ["Co-Founder & Principal", "Founder & Principal"];
 const normalizeServerName = name => String(name || "").normalize("NFKC").replace(/[\\u00A0\\u200B-\\u200D\\uFEFF]/g, " ").trim().replace(/\\s+/g, " ").toLowerCase();
 const serverNames = Object.fromEntries(choices.map(([key, name]) => [normalizeServerName(name), key]));
