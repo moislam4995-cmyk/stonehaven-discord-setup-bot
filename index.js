@@ -55,6 +55,13 @@ const channelCommand = new SlashCommandBuilder()
   .addBooleanOption(o => o.setName("confirm_delete_all").setDescription("Confirm permanent deletion of every channel in this server").setRequired(true))
   .setDefaultMemberPermissions(null);
 
+const addLogChannelsCommand = new SlashCommandBuilder()
+  .setName("stonehaven-add-log-channels")
+  .setDescription("Add missing Stonehaven log channels without deleting anything")
+  .addStringOption(o => o.setName("server").setDescription("Choose this server").setRequired(true)
+    .addChoices(...choices.map(([value,name]) => ({ name, value }))))
+  .setDefaultMemberPermissions(null);
+
 const adminAccessCommand = new SlashCommandBuilder()
   .setName("stonehaven-admin-access")
   .setDescription("Set private FA and PSA channel permissions in Stonehaven Administration")
@@ -281,6 +288,7 @@ const commandAccess = {
   "stonehaven-set-rank": { all: "Deputy Facility Director" },
   "stonehaven-display-main-roles": { main: "Chairman of the Board" },
   "stonehaven-setup-channels": { all: "Chairman of the Board" },
+  "stonehaven-add-log-channels": { all: "Chairman of the Board" },
   "stonehaven-remove-user-roles": { all: "Chairman of the Board" },
   "stonehaven-admin-access": { admin: "Chairman of the Board" },
   "stonehaven-channel-permissions": { all: "Chairman of the Board" },
@@ -376,7 +384,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -442,7 +450,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-dept-appoint"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-add-log-channels", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-dept-appoint"].includes(interaction.commandName)) return;
   if (interaction.commandName === "stonehaven-founder-reset-server") {
     const isFounder = interaction.member.roles.cache.some(role => role.name === "Founder & Principal");
     const isServerOwner = interaction.guild?.ownerId === interaction.user.id;
@@ -1497,6 +1505,36 @@ All reviews and records must be handled fairly and confidentially.
       if (failed.length) message += ` Failed to create ${failed.length}: ${failed.slice(0, 20).join(", ")}.`;
       message += " Run /stonehaven-order-roles next to arrange the hierarchy.";
       return interaction.editReply(message);
+    }
+
+    if (interaction.commandName === "stonehaven-add-log-channels") {
+      const key = interaction.options.getString("server", true);
+      const groups = (channelGroups[key] || []).filter(([categoryName]) => /LOGS|RECORDS & AUDIT/.test(categoryName));
+      if (!groups.length) return interaction.editReply("No dedicated log-channel groups are configured for this server yet.");
+      const guild = interaction.guild;
+      let categoriesCreated = 0;
+      let channelsCreated = 0;
+      let skipped = 0;
+      for (const group of groups) {
+        const [categoryName, ...channelNames] = group;
+        let category = guild.channels.cache.find(ch => ch.type === 4 && ch.name === categoryName);
+        if (!category) {
+          category = await guild.channels.create({ name: categoryName, type: 4, reason: "Stonehaven log channel setup" });
+          categoriesCreated++;
+        }
+        for (const channelName of channelNames) {
+          const existing = guild.channels.cache.find(ch => ch.parentId === category.id && ch.name === channelName);
+          if (existing) { skipped++; continue; }
+          await guild.channels.create({
+            name: channelName,
+            type: 0,
+            parent: category.id,
+            reason: "Stonehaven log channel setup"
+          });
+          channelsCreated++;
+        }
+      }
+      return interaction.editReply(`Log setup complete for ${choices.find(([value]) => value === key)?.[1]}. Created ${categoriesCreated} categories and ${channelsCreated} channels; skipped ${skipped} existing channels. No existing channels were deleted.`);
     }
 
     if (interaction.commandName === "stonehaven-setup-channels") {
