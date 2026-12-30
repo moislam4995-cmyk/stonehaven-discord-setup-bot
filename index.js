@@ -758,6 +758,7 @@ client.on("interactionCreate", async interaction => {
       const evidence = interaction.options.getString("evidence") || "Not provided";
       const reviewChannel = interaction.options.getChannel("review_channel", true);
       if (!ranks.includes(requestedRank)) return interaction.editReply("That is not a recognised Stonehaven rank. Copy the exact rank name from the official rank list.");
+      if (["Founder & Principal","Co-Founder & Principal"].includes(requestedRank)) return interaction.editReply("Founder and Co-Founder positions cannot be requested through the promotion system.");
       if (!reviewChannel.isTextBased?.() || typeof reviewChannel.send !== "function") return interaction.editReply("Choose a text channel for promotion reviews.");
       const currentRanks = interaction.member.roles.cache.map(role => ({name:role.name,index:ranks.indexOf(role.name)})).filter(x=>x.index>=0).sort((a,b)=>b.index-a.index);
       const current = currentRanks[0];
