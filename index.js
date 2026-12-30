@@ -2584,6 +2584,30 @@ client.on("messageCreate", async message => {
   } catch(error) { console.error("BGC message intake failed:",error); }
 });
 
+const bgcDecisionReasons = {
+  accept: [
+    ["requirements_met","All required department criteria have been met."],
+    ["positive_history","Relevant Stonehaven history and conduct are satisfactory."],
+    ["evidence_verified","Submitted information and supporting evidence have been reviewed."],
+    ["leadership_approved","Department leadership has confirmed the applicant is suitable."],
+    ["no_concerns","No relevant concerns were identified in the submitted review."]
+  ],
+  deny: [
+    ["requirements_not_met","The applicant does not meet the department's stated requirements."],
+    ["inconsistent_information","The information provided contains significant inconsistencies."],
+    ["evidence_concern","Submitted evidence raises an unresolved, relevant concern."],
+    ["failed_assessment","The applicant did not meet the required department assessment standard."],
+    ["ineligible","The applicant is currently ineligible under department policy."]
+  ],
+  halt: [
+    ["missing_information","Required information is missing; clarification is needed."],
+    ["evidence_unavailable","Supporting evidence is unavailable or cannot currently be verified."],
+    ["further_review","Further review by the relevant department leadership is required."],
+    ["identity_clarification","The applicant's Roblox account details need clarification."],
+    ["pending_response","The review is waiting for a response or additional information."]
+  ]
+};
+
 client.on("interactionCreate", async interaction => {
   if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_bgc_review:")) return;
   try {
@@ -2592,33 +2616,68 @@ client.on("interactionCreate", async interaction => {
     if (!handler.roles.cache.some(role => role.name === "BGC")) {
       return interaction.reply({content:"You need the **BGC** role to review background checks.",ephemeral:true});
     }
-    const decisions = {
-      accept:{label:"Accept",title:"Why is this applicant being accepted?"},
-      deny:{label:"Deny",title:"Why is this applicant being denied?"},
-      halt:{label:"Halt",title:"Why is this background check being halted?"}
-    };
-    if (!decisions[action]) return interaction.reply({content:"Unknown BGC action.",ephemeral:true});
     const record = interaction.message.embeds[0];
     const status = (record?.fields||[]).find(f=>f.name==="Status");
     if (!record || record.title !== "🔒 CONFIDENTIAL • BGC REVIEW" || !status || status.value!=="Pending") {
       return interaction.reply({content:"This BGC has already been actioned or is not valid.",ephemeral:true});
     }
-    const modal = new ModalBuilder()
-      .setCustomId("stonehaven_bgc_reason:"+sourceMessageId+":"+action)
-      .setTitle(decisions[action].label+" BGC");
-    const reason = new TextInputBuilder()
-      .setCustomId("decision_reason")
-      .setLabel(decisions[action].title)
-      .setStyle(TextInputStyle.Paragraph)
-      .setPlaceholder("Enter the reason for this decision...")
-      .setMinLength(5)
-      .setMaxLength(1000)
-      .setRequired(true);
-    modal.addComponents(new ActionRowBuilder().addComponents(reason));
-    return interaction.showModal(modal);
+    if (!bgcDecisionReasons[action]) return interaction.reply({content:"Unknown BGC action.",ephemeral:true});
+    const options = bgcDecisionReasons[action].map(([value,label])=>({label,value,description:"Use this reason for the decision."}));
+    options.push({label:"Other — enter a custom reason",value:"other",description:"Write a specific reason not listed above."});
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("stonehaven_bgc_reason_select:"+sourceMessageId+":"+interaction.message.id+":"+action)
+      .setPlaceholder("Choose a reason for "+action)
+      .addOptions(options);
+    return interaction.reply({content:"**Choose the reason for this BGC decision:**",components:[new ActionRowBuilder().addComponents(menu)],ephemeral:true});
   } catch(error) {
     console.error("BGC review button failed:",error);
-    if (!interaction.replied && !interaction.deferred) return interaction.reply({content:"Could not open the BGC decision form.",ephemeral:true}).catch(()=>{});
+    if (!interaction.replied && !interaction.deferred) return interaction.reply({content:"Could not open the BGC reason choices.",ephemeral:true}).catch(()=>{});
+  }
+});
+
+client.on("interactionCreate", async interaction => {
+  if (!interaction.isStringSelectMenu() || !interaction.customId.startsWith("stonehaven_bgc_reason_select:")) return;
+  try {
+    const [,sourceMessageId,reviewMessageId,action] = interaction.customId.split(":");
+    const handler = await interaction.guild.members.fetch(interaction.user.id);
+    if (!handler.roles.cache.some(role => role.name === "BGC")) return interaction.reply({content:"You need the **BGC** role to review background checks.",ephemeral:true});
+    if (!bgcDecisionReasons[action]) return interaction.reply({content:"Unknown BGC action.",ephemeral:true});
+    const selected = interaction.values[0];
+    if (selected === "other") {
+      const modal = new ModalBuilder()
+        .setCustomId("stonehaven_bgc_reason:"+sourceMessageId+":"+reviewMessageId+":"+action)
+        .setTitle(action.charAt(0).toUpperCase()+action.slice(1)+" BGC");
+      const reason = new TextInputBuilder()
+        .setCustomId("decision_reason")
+        .setLabel("Enter your reason")
+        .setStyle(TextInputStyle.Paragraph)
+        .setPlaceholder("Explain the decision clearly...")
+        .setMinLength(5)
+        .setMaxLength(1000)
+        .setRequired(true);
+      modal.addComponents(new ActionRowBuilder().addComponents(reason));
+      return interaction.showModal(modal);
+    }
+    const preset = bgcDecisionReasons[action].find(([value])=>value===selected);
+    if (!preset) return interaction.reply({content:"That reason is not recognised.",ephemeral:true});
+    const reviewMessage = await interaction.channel.messages.fetch(reviewMessageId).catch(()=>null);
+    if (!reviewMessage) return interaction.reply({content:"Could not find the BGC review message.",ephemeral:true});
+    const record = reviewMessage.embeds[0];
+    const fields = (record?.fields||[]).map(f=>({name:f.name,value:f.value,inline:f.inline}));
+    const status = fields.find(f=>f.name==="Status");
+    if (!record || record.title!=="🔒 CONFIDENTIAL • BGC REVIEW" || !status || status.value!=="Pending") {
+      return interaction.reply({content:"This BGC has already been actioned.",ephemeral:true});
+    }
+    const decisions = {accept:"Accepted",deny:"Denied",halt:"Halted"};
+    status.value = decisions[action]+" by "+interaction.user.tag+" • "+new Date().toISOString();
+    fields.push({name:"Handler",value:interaction.user.tag},{name:"Decision reason",value:preset[1]});
+    await reviewMessage.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(action==="accept"?0x57F287:action==="deny"?0xED4245:0xFEE75C)],components:[]});
+    const source = await interaction.channel.messages.fetch(sourceMessageId).catch(()=>null);
+    if(source) await source.react(action==="accept"?"✅":action==="deny"?"❌":"⏸️").catch(()=>{});
+    return interaction.update({content:"BGC marked **"+decisions[action]+"**. The selected reason has been recorded.",components:[]});
+  } catch(error) {
+    console.error("BGC preset reason selection failed:",error);
+    if (!interaction.replied && !interaction.deferred) return interaction.reply({content:"Could not process this BGC reason.",ephemeral:true}).catch(()=>{});
   }
 });
 
@@ -2626,12 +2685,14 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.isModalSubmit() || !interaction.customId.startsWith("stonehaven_bgc_reason:")) return;
   try {
     await interaction.deferReply({ephemeral:true});
-    const [,sourceMessageId,action] = interaction.customId.split(":");
+    const [,sourceMessageId,reviewMessageId,action] = interaction.customId.split(":");
     const handler = await interaction.guild.members.fetch(interaction.user.id);
     if (!handler.roles.cache.some(role => role.name === "BGC")) return interaction.editReply("You need the **BGC** role to review background checks.");
     const decisions = {accept:"Accepted",deny:"Denied",halt:"Halted"};
     if (!decisions[action]) return interaction.editReply("Unknown BGC action.");
-    const record = interaction.message?.embeds?.[0];
+    const reviewMessage = await interaction.channel.messages.fetch(reviewMessageId).catch(()=>null);
+    if (!reviewMessage) return interaction.editReply("Could not find the BGC review message.");
+    const record = reviewMessage.embeds[0];
     if (!record || record.title !== "🔒 CONFIDENTIAL • BGC REVIEW") return interaction.editReply("This is not a valid BGC review.");
     const fields = (record.fields||[]).map(f=>({name:f.name,value:f.value,inline:f.inline}));
     const status = fields.find(f=>f.name==="Status");
@@ -2639,16 +2700,14 @@ client.on("interactionCreate", async interaction => {
     const reason = interaction.fields.getTextInputValue("decision_reason").trim();
     if (reason.length < 5) return interaction.editReply("Please provide a meaningful reason of at least 5 characters.");
     status.value = decisions[action]+" by "+interaction.user.tag+" • "+new Date().toISOString();
-    fields.push({name:"Handler",value:interaction.user.tag});
-    fields.push({name:"Decision reason",value:reason.slice(0,1000)});
-    await interaction.message.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(action==="accept"?0x57F287:action==="deny"?0xED4245:0xFEE75C)],components:[]});
+    fields.push({name:"Handler",value:interaction.user.tag},{name:"Decision reason",value:reason.slice(0,1000)});
+    await reviewMessage.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(action==="accept"?0x57F287:action==="deny"?0xED4245:0xFEE75C)],components:[]});
     const source = await interaction.channel.messages.fetch(sourceMessageId).catch(()=>null);
     if(source) await source.react(action==="accept"?"✅":action==="deny"?"❌":"⏸️").catch(()=>{});
     return interaction.editReply("BGC marked **"+decisions[action]+"** and the reason has been recorded.");
   } catch(error) {
-    console.error("BGC review reason submission failed:",error);
+    console.error("BGC custom reason submission failed:",error);
     return interaction.editReply("Could not process this BGC decision. Check bot permissions and Railway logs.").catch(()=>{});
   }
 });
-
 client.login(token);
