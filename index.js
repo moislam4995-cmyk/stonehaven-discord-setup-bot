@@ -2609,6 +2609,53 @@ const bgcDecisionReasons = {
 };
 
 client.on("interactionCreate", async interaction => {
+  if (!interaction.isStringSelectMenu() || !interaction.customId.startsWith("stonehaven_bgc_halt_deadline:")) return;
+  try {
+    const [,sourceMessageId,reviewMessageId] = interaction.customId.split(":");
+    const handler = await interaction.guild.members.fetch(interaction.user.id);
+    if (!handler.roles.cache.some(role => role.name === "BGC")) return interaction.reply({content:"You need the **BGC** role to review background checks.",ephemeral:true});
+    const hours = interaction.values[0];
+    if (!["24","48"].includes(hours)) return interaction.reply({content:"Choose a valid 24- or 48-hour deadline.",ephemeral:true});
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("stonehaven_bgc_reason_select:"+sourceMessageId+":"+reviewMessageId+":halt:"+hours)
+      .setPlaceholder("Choose a reason for the halt")
+      .addOptions(...bgcDecisionReasons.halt.map(([value,label])=>({label,value,description:"Use this reason for the halt."})),{label:"Other — enter a custom reason",value:"other",description:"Write a specific reason."});
+    return interaction.update({content:"**Choose the reason for placing this BGC on hold:**",components:[new ActionRowBuilder().addComponents(menu)]});
+  } catch(error) {
+    console.error("BGC halt deadline selection failed:",error);
+    return interaction.reply({content:"Could not set the BGC deadline.",ephemeral:true}).catch(()=>{});
+  }
+});
+
+client.on("interactionCreate", async interaction => {
+  if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_bgc_halt_action:")) return;
+  try {
+    const [,reviewMessageId,action] = interaction.customId.split(":");
+    const handler = await interaction.guild.members.fetch(interaction.user.id);
+    if (!handler.roles.cache.some(role => role.name === "BGC")) return interaction.reply({content:"You need the **BGC** role to action this BGC.",ephemeral:true});
+    const message = await interaction.channel.messages.fetch(reviewMessageId).catch(()=>null);
+    if (!message) return interaction.reply({content:"Could not find the BGC review.",ephemeral:true});
+    const record = message.embeds[0];
+    const fields = (record?.fields||[]).map(f=>({name:f.name,value:f.value,inline:f.inline}));
+    const status = fields.find(f=>f.name==="Status");
+    if (!record || record.title!=="🔒 CONFIDENTIAL • BGC REVIEW" || !status || !status.value.startsWith("Halted")) {
+      return interaction.reply({content:"This BGC is not currently halted.",ephemeral:true});
+    }
+    if (!["complete","deny"].includes(action)) return interaction.reply({content:"Unknown BGC action.",ephemeral:true});
+    const completed = action === "complete";
+    status.value = (completed ? "Completed and Approved" : "Denied") + " by " + interaction.user.tag + " • " + new Date().toISOString();
+    fields.push({name:"Final handler",value:interaction.user.tag});
+    fields.push({name:"Final action",value:completed ? "The required action was completed and the BGC was approved." : "The BGC was manually denied by an authorised BGC handler."});
+    if (!completed) fields.push({name:"Applicant next steps",value:"The applicant may **Retake the Application** or **Redo the BGC** before a future review."});
+    await message.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(completed?0x57F287:0xED4245)],components:[]});
+    return interaction.reply({content:completed?"BGC marked **Completed and Approved**.":"BGC manually marked **Denied**. The applicant can retake the application or redo the BGC.",ephemeral:true});
+  } catch(error) {
+    console.error("BGC halted follow-up action failed:",error);
+    return interaction.reply({content:"Could not update the halted BGC.",ephemeral:true}).catch(()=>{});
+  }
+});
+
+client.on("interactionCreate", async interaction => {
   if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_bgc_review:")) return;
   try {
     const [,sourceMessageId,action] = interaction.customId.split(":");
@@ -2622,6 +2669,16 @@ client.on("interactionCreate", async interaction => {
       return interaction.reply({content:"This BGC has already been actioned or is not valid.",ephemeral:true});
     }
     if (!bgcDecisionReasons[action]) return interaction.reply({content:"Unknown BGC action.",ephemeral:true});
+    if (action === "halt") {
+      const deadlineMenu = new StringSelectMenuBuilder()
+        .setCustomId("stonehaven_bgc_halt_deadline:"+sourceMessageId+":"+interaction.message.id)
+        .setPlaceholder("Choose the halt deadline")
+        .addOptions(
+          {label:"24 hours",value:"24",description:"Give the applicant 24 hours to complete the required action."},
+          {label:"48 hours",value:"48",description:"Give the applicant 48 hours to complete the required action."}
+        );
+      return interaction.reply({content:"**Choose how long the applicant has to complete the required action:**",components:[new ActionRowBuilder().addComponents(deadlineMenu)],ephemeral:true});
+    }
     const options = bgcDecisionReasons[action].map(([value,label])=>({label,value,description:"Use this reason for the decision."}));
     options.push({label:"Other — enter a custom reason",value:"other",description:"Write a specific reason not listed above."});
     const menu = new StringSelectMenuBuilder()
@@ -2638,14 +2695,14 @@ client.on("interactionCreate", async interaction => {
 client.on("interactionCreate", async interaction => {
   if (!interaction.isStringSelectMenu() || !interaction.customId.startsWith("stonehaven_bgc_reason_select:")) return;
   try {
-    const [,sourceMessageId,reviewMessageId,action] = interaction.customId.split(":");
+    const [,sourceMessageId,reviewMessageId,action,deadlineHours] = interaction.customId.split(":");
     const handler = await interaction.guild.members.fetch(interaction.user.id);
     if (!handler.roles.cache.some(role => role.name === "BGC")) return interaction.reply({content:"You need the **BGC** role to review background checks.",ephemeral:true});
     if (!bgcDecisionReasons[action]) return interaction.reply({content:"Unknown BGC action.",ephemeral:true});
     const selected = interaction.values[0];
     if (selected === "other") {
       const modal = new ModalBuilder()
-        .setCustomId("stonehaven_bgc_reason:"+sourceMessageId+":"+reviewMessageId+":"+action)
+        .setCustomId("stonehaven_bgc_reason:"+sourceMessageId+":"+reviewMessageId+":"+action+":"+(deadlineHours||""))
         .setTitle(action.charAt(0).toUpperCase()+action.slice(1)+" BGC");
       const reason = new TextInputBuilder()
         .setCustomId("decision_reason")
@@ -2669,9 +2726,17 @@ client.on("interactionCreate", async interaction => {
       return interaction.reply({content:"This BGC has already been actioned.",ephemeral:true});
     }
     const decisions = {accept:"Accepted",deny:"Denied",halt:"Halted"};
-    status.value = decisions[action]+" by "+interaction.user.tag+" • "+new Date().toISOString();
+    const now = Date.now();
+    const deadline = action === "halt" ? now + Number(deadlineHours || 24) * 60 * 60 * 1000 : null;
+    status.value = decisions[action]+" by "+interaction.user.tag+" • "+new Date(now).toISOString();
     fields.push({name:"Handler",value:interaction.user.tag},{name:"Decision reason",value:preset[1]});
-    await reviewMessage.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(action==="accept"?0x57F287:action==="deny"?0xED4245:0xFEE75C)],components:[]});
+    if (action === "deny") fields.push({name:"Applicant next steps",value:"The applicant may **Retake the Application** or **Redo the BGC** before a future review."});
+    if (action === "halt") fields.push({name:"Action deadline",value:"<t:"+Math.floor(deadline/1000)+":F> (<t:"+Math.floor(deadline/1000)+":R>). If the deadline passes, this BGC remains **Halted** until a BGC handler manually completes or denies it."});
+    const followup = action === "halt" ? [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId("stonehaven_bgc_halt_action:"+reviewMessage.id+":complete").setLabel("Completed & Approve").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId("stonehaven_bgc_halt_action:"+reviewMessage.id+":deny").setLabel("Manually Deny").setStyle(ButtonStyle.Danger)
+    )] : [];
+    await reviewMessage.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(action==="accept"||action==="halt"?0x57F287:0xED4245)],components:followup});
     const source = await interaction.channel.messages.fetch(sourceMessageId).catch(()=>null);
     if(source) await source.react(action==="accept"?"✅":action==="deny"?"❌":"⏸️").catch(()=>{});
     return interaction.update({content:"BGC marked **"+decisions[action]+"**. The selected reason has been recorded.",components:[]});
@@ -2685,7 +2750,7 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.isModalSubmit() || !interaction.customId.startsWith("stonehaven_bgc_reason:")) return;
   try {
     await interaction.deferReply({ephemeral:true});
-    const [,sourceMessageId,reviewMessageId,action] = interaction.customId.split(":");
+    const [,sourceMessageId,reviewMessageId,action,deadlineHours] = interaction.customId.split(":");
     const handler = await interaction.guild.members.fetch(interaction.user.id);
     if (!handler.roles.cache.some(role => role.name === "BGC")) return interaction.editReply("You need the **BGC** role to review background checks.");
     const decisions = {accept:"Accepted",deny:"Denied",halt:"Halted"};
@@ -2699,9 +2764,17 @@ client.on("interactionCreate", async interaction => {
     if (!status || status.value!=="Pending") return interaction.editReply("This BGC has already been actioned.");
     const reason = interaction.fields.getTextInputValue("decision_reason").trim();
     if (reason.length < 5) return interaction.editReply("Please provide a meaningful reason of at least 5 characters.");
-    status.value = decisions[action]+" by "+interaction.user.tag+" • "+new Date().toISOString();
+    const now = Date.now();
+    const deadline = action === "halt" ? now + Number(deadlineHours || 24) * 60 * 60 * 1000 : null;
+    status.value = decisions[action]+" by "+interaction.user.tag+" • "+new Date(now).toISOString();
     fields.push({name:"Handler",value:interaction.user.tag},{name:"Decision reason",value:reason.slice(0,1000)});
-    await reviewMessage.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(action==="accept"?0x57F287:action==="deny"?0xED4245:0xFEE75C)],components:[]});
+    if (action === "deny") fields.push({name:"Applicant next steps",value:"The applicant may **Retake the Application** or **Redo the BGC** before a future review."});
+    if (action === "halt") fields.push({name:"Action deadline",value:"<t:"+Math.floor(deadline/1000)+":F> (<t:"+Math.floor(deadline/1000)+":R>). If the deadline passes, this BGC remains **Halted** until a BGC handler manually completes or denies it."});
+    const followup = action === "halt" ? [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId("stonehaven_bgc_halt_action:"+reviewMessage.id+":complete").setLabel("Completed & Approve").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId("stonehaven_bgc_halt_action:"+reviewMessage.id+":deny").setLabel("Manually Deny").setStyle(ButtonStyle.Danger)
+    )] : [];
+    await reviewMessage.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(action==="accept"||action==="halt"?0x57F287:0xED4245)],components:followup});
     const source = await interaction.channel.messages.fetch(sourceMessageId).catch(()=>null);
     if(source) await source.react(action==="accept"?"✅":action==="deny"?"❌":"⏸️").catch(()=>{});
     return interaction.editReply("BGC marked **"+decisions[action]+"** and the reason has been recorded.");
