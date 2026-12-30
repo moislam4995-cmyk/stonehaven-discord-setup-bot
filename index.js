@@ -125,6 +125,14 @@ const staffReportCommand = new SlashCommandBuilder()
   .addStringOption(o => o.setName("evidence").setDescription("Evidence links or references").setRequired(false))
   .addStringOption(o => o.setName("department").setDescription("Relevant department").setRequired(false))
   .setDefaultMemberPermissions(null);
+const promotionRequestCommand = new SlashCommandBuilder()
+  .setName("stonehaven-promotion-request")
+  .setDescription("Submit a promotion request for leadership review")
+  .addStringOption(o => o.setName("requested_rank").setDescription("Rank you are requesting").setRequired(true))
+  .addStringOption(o => o.setName("reason").setDescription("Why you meet the requirements").setRequired(true))
+  .addStringOption(o => o.setName("evidence").setDescription("Evidence or activity links (optional)").setRequired(false))
+  .addChannelOption(o => o.setName("review_channel").setDescription("Private promotion review channel").setRequired(true))
+  .setDefaultMemberPermissions(null);
 const staffRecordCommand = new SlashCommandBuilder()
   .setName("stonehaven-staff-record")
   .setDescription("Create a confidential staff note, warning, recognition or status record")
@@ -350,6 +358,7 @@ const commandAccess = {
   "stonehaven-announce": { all: "Vice Chairman of the Board" },
   "stonehaven-event": { all: "Vice Chairman of the Board" },
   "stonehaven-staff-report": { all: "Vice Chairman of the Board" },
+  "stonehaven-promotion-request": { main: "Cadet Officer" },
   "stonehaven-staff-record": { all: "Vice Chairman of the Board" },
   "stonehaven-staff-history": { all: "Vice Chairman of the Board" },
   "stonehaven-dept-application": { all: "Vice Chairman of the Board" },
@@ -439,7 +448,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), staffRecordCommand.toJSON(), staffHistoryCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), promotionRequestCommand.toJSON(), staffRecordCommand.toJSON(), staffHistoryCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -684,7 +693,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-add-log-channels", "stonehaven-rebuild-sales", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-staff-record", "stonehaven-staff-history", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-dept-appoint"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-add-log-channels", "stonehaven-rebuild-sales", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-promotion-request", "stonehaven-staff-record", "stonehaven-staff-history", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-dept-appoint"].includes(interaction.commandName)) return;
   await interaction.deferReply({ ephemeral: true });
   try {
     if (interaction.commandName === "stonehaven-founder-reset-server") {
@@ -700,6 +709,39 @@ client.on("interactionCreate", async interaction => {
     return interaction.editReply("The bot encountered an error checking your server permissions. Please try again; the error has been logged.");
   }
   try {
+    if (interaction.commandName === "stonehaven-promotion-request") {
+      const requestedRank = interaction.options.getString("requested_rank", true).trim();
+      const reason = interaction.options.getString("reason", true).trim();
+      const evidence = interaction.options.getString("evidence") || "Not provided";
+      const reviewChannel = interaction.options.getChannel("review_channel", true);
+      if (!ranks.includes(requestedRank)) return interaction.editReply("That is not a recognised Stonehaven rank. Copy the exact rank name from the official rank list.");
+      if (!reviewChannel.isTextBased?.() || typeof reviewChannel.send !== "function") return interaction.editReply("Choose a text channel for promotion reviews.");
+      const currentRanks = interaction.member.roles.cache.map(role => ({name:role.name,index:ranks.indexOf(role.name)})).filter(x=>x.index>=0).sort((a,b)=>b.index-a.index);
+      const current = currentRanks[0];
+      const targetIndex = ranks.indexOf(requestedRank);
+      if (current && targetIndex <= current.index) return interaction.editReply("You must request a rank higher than your current Stonehaven rank.");
+      if (!current && targetIndex < 1) return interaction.editReply("Your requested rank is not eligible for this process.");
+      const requestId = "PR-" + Date.now().toString(36).toUpperCase();
+      const embed = new EmbedBuilder().setColor(0xC9A45C).setTitle("📈 STONEHAVEN • PROMOTION REQUEST")
+        .setDescription(reason.slice(0,3500))
+        .addFields(
+          {name:"Request ID",value:requestId,inline:true},
+          {name:"Applicant",value:interaction.user.tag+" ("+interaction.user.id+")"},
+          {name:"Current rank",value:current?.name || "No recognised rank"},
+          {name:"Requested rank",value:requestedRank},
+          {name:"Evidence",value:evidence.slice(0,1024)},
+          {name:"Review status",value:"Pending leadership review"}
+        ).setFooter({text:"STONEHAVEN • PROMOTION REVIEW • Approval is not guaranteed"}).setTimestamp();
+      const controls = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("stonehaven_promotion_approve:"+interaction.user.id+":"+encodeURIComponent(requestedRank)+":"+requestId).setLabel("Approve promotion").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("stonehaven_promotion_reject:"+interaction.user.id+":"+encodeURIComponent(requestedRank)+":"+requestId).setLabel("Reject request").setStyle(ButtonStyle.Danger)
+      );
+      const post=await reviewChannel.send({embeds:[embed],components:[controls],allowedMentions:{parse:[]}});
+      const log=interaction.guild.channels.cache.find(ch=>ch.name==="promotion-logs"&&ch.isTextBased());
+      if(log) await log.send({content:"Promotion request **"+requestId+"** submitted by "+interaction.user.toString()+" for **"+requestedRank+"**. Review: "+post.url,allowedMentions:{parse:[]}});
+      return interaction.editReply("Your promotion request **"+requestId+"** has been submitted for leadership review. "+post.url);
+    }
+
     if (interaction.commandName === "stonehaven-dept-appoint") {
       const targetUser = interaction.options.getUser("member", true);
       const code = interaction.options.getString("department", true);
