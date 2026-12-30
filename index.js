@@ -335,7 +335,7 @@ const departmentAppointmentCommand = new SlashCommandBuilder()
   ))
   .setDefaultMemberPermissions(null);
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent], rest: { timeout: 15000 } });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent], rest: { timeout: 15000 } });
 
 // Diagnostic logging for Discord REST traffic. These events help distinguish
 // requests queued by rate limits from requests that reach Discord and fail.
