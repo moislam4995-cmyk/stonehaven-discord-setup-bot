@@ -186,6 +186,13 @@ const partnershipCommand = new SlashCommandBuilder()
   .addStringOption(o => o.setName("proposal").setDescription("What the partnership offers").setRequired(true))
   .addStringOption(o => o.setName("members").setDescription("Approximate member count").setRequired(false))
   .setDefaultMemberPermissions(null);
+const bgcCommand = new SlashCommandBuilder().setName("stonehaven-bgc-submit").setDescription("Submit a confidential department background check")
+  .addStringOption(o=>o.setName("department").setDescription("Department").setRequired(true).addChoices(
+    {name:"PSA",value:"PSA"},{name:"FA",value:"FA"},{name:"I&I",value:"I&I"},{name:"CR",value:"CR"},{name:"EAT",value:"EAT"},{name:"FC",value:"FC"},{name:"SSD",value:"SSD"},{name:"C&M",value:"C&M"}))
+  .addStringOption(o=>o.setName("community_history").setDescription("Relevant Stonehaven community history").setRequired(true))
+  .addStringOption(o=>o.setName("disciplinary_history").setDescription("Relevant Stonehaven disciplinary history, or None").setRequired(true))
+  .setDefaultMemberPermissions(null);
+
 const investigationCommand = new SlashCommandBuilder()
   .setName("investigation-case-create")
   .setDescription("Create a confidential I&I case file")
@@ -387,6 +394,7 @@ const commandAccess = {
   "stonehaven-staff-record": { all: "Vice Chairman of the Board" },
   "stonehaven-staff-history": { all: "Vice Chairman of the Board" },
   "stonehaven-dept-application": { all: "Vice Chairman of the Board" },
+  "stonehaven-bgc-submit": { all: "Department Member" },
   "stonehaven-partnership": { all: "Vice Chairman of the Board" },
   "investigation-case-create": { all: "Vice Chairman of the Board" },
   "stonehaven-log-entry": { all: "Vice Chairman of the Board" },
@@ -432,6 +440,11 @@ function commandAccessError(interaction) {
   if (!serverKey) return "This command can only be used in an official Stonehaven server.";
   if (["stonehaven-session-signup","stonehaven-session-attendance"].includes(interaction.commandName)) return serverKey === "main" ? null : "Session management is only available in the Main server.";
   if (interaction.commandName === "moderation-appeal") return serverKey === "main" ? null : "Moderation appeals can only be submitted in the Stonehaven Main server.";
+  if (interaction.commandName === "stonehaven-bgc-submit") {
+    const dept = interaction.options.getString("department");
+    const allowed = {admin:["PSA","FA"],intelligence:["I&I"],headquarters:["CR","EAT","FC","C&M"],standards:["SSD"]};
+    return allowed[serverKey]?.includes(dept) ? null : "Submit this BGC in the server hosting that department.";
+  }
 
   // The Discord server owner and the two principals bypass rank and department checks.
   if (interaction.guild?.ownerId === interaction.user.id ||
@@ -474,7 +487,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), promotionRequestCommand.toJSON(), activityLogCommand.toJSON(), activitySummaryCommand.toJSON(), staffRecordCommand.toJSON(), staffHistoryCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), moderationAppealCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [bgcCommand.toJSON(), command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), promotionRequestCommand.toJSON(), activityLogCommand.toJSON(), activitySummaryCommand.toJSON(), staffRecordCommand.toJSON(), staffHistoryCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), moderationAppealCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -1210,7 +1223,7 @@ Join our official Main Server and contact our team to discuss a potential partne
       return interaction.editReply("**Staff history for " + subject.tag + "**\\n\\n" + lines.join("\\n\\n"));
     }
 
-    const formCommands = ["stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"];
+    const formCommands = ["stonehaven-bgc-submit", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry"];
     if (formCommands.includes(interaction.commandName)) {
       const channel = interaction.options.getChannel("channel", true);
       if (!channel.isTextBased?.() || typeof channel.send !== "function") {
@@ -1220,6 +1233,25 @@ Join our official Main Server and contact our team to discuss a potential partne
       const embed = new EmbedBuilder().setColor(0xC9A45C).setTimestamp().setFooter({ text: "STONEHAVEN • OFFICIAL RECORD" });
       let messageContent = "";
       const role = ["stonehaven-announce", "stonehaven-event"].includes(interaction.commandName) ? interaction.options.getRole("audience") : null;
+      if (interaction.commandName === "stonehaven-bgc-submit") {
+        if (!/(bgc|background-check)/i.test(channel.name)) return interaction.editReply("Choose a restricted #bgc-review or #background-check-review channel.");
+        const dept = interaction.options.getString("department", true);
+        const history = interaction.options.getString("community_history", true).trim();
+        const discipline = interaction.options.getString("disciplinary_history", true).trim();
+        if (!history || !discipline) return interaction.editReply("Complete both fields.");
+        const id = "SCF-BGC-" + Date.now().toString(36).toUpperCase();
+        embed.setTitle("🔒 CONFIDENTIAL • BACKGROUND CHECK")
+          .setDescription("Stonehaven community screening only. Statements are unverified until reviewed. Do not submit real-world criminal records, addresses, government identifiers, medical information or other sensitive personal data.")
+          .addFields(field("BGC reference",id),field("Applicant",interaction.user),field("Department",dept),
+            field("Stonehaven community history",history),field("Stonehaven disciplinary history",discipline),field("Review status","Pending"));
+        const prefix = "stonehaven_bgc_decide:"+interaction.user.id+":"+dept+":"+id+":";
+        const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(prefix+"approve").setLabel("Approve").setStyle(ButtonStyle.Success),
+          new ButtonBuilder().setCustomId(prefix+"reject").setLabel("Reject").setStyle(ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId(prefix+"more").setLabel("Request more information").setStyle(ButtonStyle.Secondary));
+        await channel.send({embeds:[embed],components:[row],allowedMentions:{parse:[]}});
+        return interaction.editReply("BGC **"+id+"** submitted to "+dept+" department leadership.");
+      }
       if (interaction.commandName === "stonehaven-log-entry") {
         const subject = interaction.options.getUser("member");
         embed.setTitle("🗂️ " + interaction.options.getString("title", true).slice(0, 240))
@@ -2526,6 +2558,38 @@ client.on("interactionCreate", async interaction => {
   } catch (error) {
     console.error("Stonehaven department application review failed:", error);
     return interaction.editReply("The application review failed. Check the bot permissions and Railway logs.").catch(() => {});
+  }
+});
+
+client.on("interactionCreate", async interaction => {
+  if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_bgc_decide:")) return;
+  try {
+    await interaction.deferReply({ephemeral:true});
+    const [,applicantId,dept,id,action] = interaction.customId.split(":");
+    const serverKey = serverIds[interaction.guildId] || serverNames[normalizeServerName(interaction.guild?.name)];
+    const hosted = {PSA:"admin",FA:"admin","I&I":"intelligence",CR:"headquarters",EAT:"headquarters",FC:"headquarters","C&M":"headquarters",SSD:"standards"};
+    if (!interaction.guild || serverKey !== hosted[dept]) return interaction.editReply("This BGC must be reviewed in its department server.");
+    const reviewer = await interaction.guild.members.fetch(interaction.user.id);
+    const allowedRoles = [dept+" Director",dept+" Co-Director",dept+" Deputy Director"];
+    if (!allowedRoles.some(n=>reviewer.roles.cache.some(r=>r.name===n)) &&
+        !ownerRanks.some(n=>reviewer.roles.cache.some(r=>r.name===n)) && interaction.guild.ownerId!==interaction.user.id)
+      return interaction.editReply("Only the department Director, Co-Director or Deputy Director+ can review this BGC.");
+    const msg=interaction.message, old=msg.embeds[0];
+    if (!old || old.title!=="🔒 CONFIDENTIAL • BACKGROUND CHECK") return interaction.editReply("Invalid BGC record.");
+    const fields=(old.fields||[]).map(f=>({name:f.name,value:f.value,inline:f.inline}));
+    const status=fields.find(f=>f.name==="Review status");
+    if (!status || status.value!=="Pending") return interaction.editReply("This BGC has already been reviewed.");
+    const labels={approve:"Approved",reject:"Rejected",more:"Further information requested"};
+    if (!labels[action]) return interaction.editReply("Unknown decision.");
+    status.value=labels[action]+" by "+interaction.user.tag+" • "+new Date().toISOString();
+    fields.push({name:"Reviewer",value:interaction.user.tag});
+    await msg.edit({embeds:[EmbedBuilder.from(old).setFields(fields).setColor(action==="approve"?0x57F287:action==="reject"?0xED4245:0xC9A45C)],components:[]});
+    const applicant=await interaction.client.users.fetch(applicantId).catch(()=>null);
+    if(applicant) await applicant.send("Your Stonehaven BGC "+id+" for "+dept+": "+labels[action]+".").catch(()=>{});
+    return interaction.editReply("BGC "+id+" marked: **"+labels[action]+"**.");
+  } catch(error) {
+    console.error("Stonehaven BGC review failed:",error);
+    return interaction.editReply("BGC review failed. Check permissions and Railway logs.").catch(()=>{});
   }
 });
 
