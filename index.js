@@ -335,7 +335,7 @@ const departmentAppointmentCommand = new SlashCommandBuilder()
   ))
   .setDefaultMemberPermissions(null);
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers], rest: { timeout: 15000 } });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent], rest: { timeout: 15000 } });
 
 // Diagnostic logging for Discord REST traffic. These events help distinguish
 // requests queued by rate limits from requests that reach Discord and fail.
@@ -2561,35 +2561,52 @@ client.on("interactionCreate", async interaction => {
   }
 });
 
+client.on("messageCreate", async message => {
+  if (message.author.bot || !message.guild || !/(^|-)bgc(-|$)|background-check/i.test(message.channel.name)) return;
+  const content = message.content.trim();
+  const required = ["Applicant:", "Roblox Username:", "Department:", "Reason:", "Evidence:"];
+  if (!required.every(label => new RegExp("^"+label.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"im").test(content))) return;
+  const applicantMatch = content.match(/^Applicant:\\s*(?:<@!?(\\d{17,20})>|(\\d{17,20})|(.+))$/im);
+  const applicantId = applicantMatch && (applicantMatch[1] || applicantMatch[2]);
+  const applicantText = applicantMatch ? (applicantId ? "<@"+applicantId+">" : applicantMatch[3].trim()) : "Not specified";
+  const embed = new EmbedBuilder().setColor(0xC9A45C).setTitle("🔒 CONFIDENTIAL • BGC REVIEW")
+    .setDescription(content.slice(0,3900))
+    .addFields({name:"Submitted by",value:message.author.tag},{name:"Status",value:"Pending"})
+    .setFooter({text:"Stonehaven • Restricted BGC review"}).setTimestamp();
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId("stonehaven_bgc_review:"+message.id+":accept").setLabel("Accept").setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId("stonehaven_bgc_review:"+message.id+":deny").setLabel("Deny").setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId("stonehaven_bgc_review:"+message.id+":halt").setLabel("Halt").setStyle(ButtonStyle.Secondary)
+  );
+  try {
+    await message.channel.send({embeds:[embed],components:[row],allowedMentions:{parse:[]}});
+    await message.react("📨").catch(()=>{});
+  } catch(error) { console.error("BGC message intake failed:",error); }
+});
+
 client.on("interactionCreate", async interaction => {
-  if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_bgc_decide:")) return;
+  if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_bgc_review:")) return;
   try {
     await interaction.deferReply({ephemeral:true});
-    const [,applicantId,dept,id,action] = interaction.customId.split(":");
-    const serverKey = serverIds[interaction.guildId] || serverNames[normalizeServerName(interaction.guild?.name)];
-    const hosted = {PSA:"admin",FA:"admin","I&I":"intelligence",CR:"headquarters",EAT:"headquarters",FC:"headquarters","C&M":"headquarters",SSD:"standards"};
-    if (!interaction.guild || serverKey !== hosted[dept]) return interaction.editReply("This BGC must be reviewed in its department server.");
-    const reviewer = await interaction.guild.members.fetch(interaction.user.id);
-    const allowedRoles = [dept+" Director",dept+" Co-Director",dept+" Deputy Director"];
-    if (!allowedRoles.some(n=>reviewer.roles.cache.some(r=>r.name===n)) &&
-        !ownerRanks.some(n=>reviewer.roles.cache.some(r=>r.name===n)) && interaction.guild.ownerId!==interaction.user.id)
-      return interaction.editReply("Only the department Director, Co-Director or Deputy Director+ can review this BGC.");
-    const msg=interaction.message, old=msg.embeds[0];
-    if (!old || old.title!=="🔒 CONFIDENTIAL • BACKGROUND CHECK") return interaction.editReply("Invalid BGC record.");
-    const fields=(old.fields||[]).map(f=>({name:f.name,value:f.value,inline:f.inline}));
-    const status=fields.find(f=>f.name==="Review status");
-    if (!status || status.value!=="Pending") return interaction.editReply("This BGC has already been reviewed.");
-    const labels={approve:"Approved",reject:"Rejected",more:"Further information requested"};
-    if (!labels[action]) return interaction.editReply("Unknown decision.");
-    status.value=labels[action]+" by "+interaction.user.tag+" • "+new Date().toISOString();
-    fields.push({name:"Reviewer",value:interaction.user.tag});
-    await msg.edit({embeds:[EmbedBuilder.from(old).setFields(fields).setColor(action==="approve"?0x57F287:action==="reject"?0xED4245:0xC9A45C)],components:[]});
-    const applicant=await interaction.client.users.fetch(applicantId).catch(()=>null);
-    if(applicant) await applicant.send("Your Stonehaven BGC "+id+" for "+dept+": "+labels[action]+".").catch(()=>{});
-    return interaction.editReply("BGC "+id+" marked: **"+labels[action]+"**.");
+    const [,sourceMessageId,action] = interaction.customId.split(":");
+    const handler = await interaction.guild.members.fetch(interaction.user.id);
+    if (!handler.roles.cache.some(role => role.name === "BGC")) return interaction.editReply("You need the **BGC** role to review background checks.");
+    const source = await interaction.channel.messages.fetch(sourceMessageId).catch(()=>null);
+    const record = interaction.message.embeds[0];
+    if (!record || record.title !== "🔒 CONFIDENTIAL • BGC REVIEW") return interaction.editReply("This is not a valid BGC review.");
+    const fields = (record.fields||[]).map(f=>({name:f.name,value:f.value,inline:f.inline}));
+    const status = fields.find(f=>f.name==="Status");
+    if (!status || status.value!=="Pending") return interaction.editReply("This BGC has already been actioned.");
+    const decisions = {accept:"Accepted",deny:"Denied",halt:"Halted"};
+    if (!decisions[action]) return interaction.editReply("Unknown BGC action.");
+    status.value = decisions[action]+" by "+interaction.user.tag+" • "+new Date().toISOString();
+    fields.push({name:"Handler",value:interaction.user.tag});
+    await interaction.message.edit({embeds:[EmbedBuilder.from(record).setFields(fields).setColor(action==="accept"?0x57F287:action==="deny"?0xED4245:0xFEE75C)],components:[]});
+    if(source) await source.react(action==="accept"?"✅":action==="deny"?"❌":"⏸️").catch(()=>{});
+    return interaction.editReply("BGC marked **"+decisions[action]+"**.");
   } catch(error) {
-    console.error("Stonehaven BGC review failed:",error);
-    return interaction.editReply("BGC review failed. Check permissions and Railway logs.").catch(()=>{});
+    console.error("BGC review action failed:",error);
+    return interaction.editReply("Could not process this BGC action. Check bot permissions and Railway logs.").catch(()=>{});
   }
 });
 
