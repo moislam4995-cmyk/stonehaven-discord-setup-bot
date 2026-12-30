@@ -2260,4 +2260,51 @@ All reviews and records must be handled fairly and confidentially.
   }
 });
 
+
+client.on("interactionCreate", async interaction => {
+  if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_promotion_")) return;
+  try {
+    await interaction.deferReply({ephemeral:true});
+    const parts=interaction.customId.split(":");
+    const action=parts[0], applicantId=parts[1], requestedRank=decodeURIComponent(parts[2]||"");
+    const requestId=parts[3]||"Unknown";
+    if (!interaction.guild || serverNames[normalizeServerName(interaction.guild.name)]!=="main") return interaction.editReply("Promotion reviews are only available in the Stonehaven Main server.");
+    const reviewer=await interaction.guild.members.fetch(interaction.user.id);
+    if (!memberHasRank(reviewer,"Vice Chairman of the Board")) return interaction.editReply("Only Vice Chairman of the Board+ can review promotion requests.");
+    if (!ranks.includes(requestedRank)) return interaction.editReply("The requested rank is no longer recognised.");
+    const message=interaction.message, oldEmbed=message.embeds[0];
+    if (!oldEmbed || !oldEmbed.title?.includes("PROMOTION REQUEST")) return interaction.editReply("This is not a valid Stonehaven promotion request.");
+    const fields=(oldEmbed.fields||[]).map(f=>({name:f.name,value:f.value,inline:f.inline}));
+    if ((fields.find(f=>f.name==="Review status")?.value||"Pending leadership review")!=="Pending leadership review") return interaction.editReply("This promotion request has already been reviewed.");
+    const applicant=await interaction.guild.members.fetch(applicantId).catch(()=>null);
+    if (!applicant) return interaction.editReply("The applicant is no longer in this server. No rank was changed.");
+    if (action==="stonehaven_promotion_approve") {
+      const role=interaction.guild.roles.cache.find(r=>r.name===requestedRank);
+      if (!role) return interaction.editReply("The requested rank role does not exist in this server. No change was made.");
+      if (!role.editable || !applicant.manageable) return interaction.editReply("The bot cannot manage the applicant or requested role. Check the bot's role hierarchy.");
+      const existing=applicant.roles.cache.filter(r=>r.id!==role.id&&ranks.includes(r.name));
+      if (existing.size) await applicant.roles.remove([...existing.keys()],"Stonehaven promotion approved by "+interaction.user.tag);
+      if (!applicant.roles.cache.has(role.id)) await applicant.roles.add(role,"Stonehaven promotion approved by "+interaction.user.tag);
+      const statusField=fields.find(f=>f.name==="Review status"); if(statusField) statusField.value="Approved by "+interaction.user.tag+" • "+new Date().toISOString();
+      fields.push({name:"Decision",value:"Promotion approved and Discord rank role assigned."});
+      await message.edit({embeds:[EmbedBuilder.from(oldEmbed).setFields(fields).setColor(0x57F287)],components:[]});
+      const log=interaction.guild.channels.cache.find(ch=>ch.name==="promotion-logs"&&ch.isTextBased());
+      if(log) await log.send({embeds:[new EmbedBuilder().setColor(0x57F287).setTitle("Promotion approved").addFields({name:"Request ID",value:requestId},{name:"Member",value:applicant.user.tag+" ("+applicant.id+")"},{name:"New rank",value:requestedRank},{name:"Approved by",value:interaction.user.tag}).setTimestamp()],allowedMentions:{parse:[]}});
+      return interaction.editReply("Approved **"+applicant.user.tag+"** for **"+requestedRank+"**. Their Stonehaven Discord rank role has been updated. This does not change their Roblox group rank.");
+    }
+    if (action==="stonehaven_promotion_reject") {
+      const statusField=fields.find(f=>f.name==="Review status"); if(statusField) statusField.value="Rejected by "+interaction.user.tag+" • "+new Date().toISOString();
+      fields.push({name:"Decision",value:"Promotion request rejected. No rank was changed."});
+      await message.edit({embeds:[EmbedBuilder.from(oldEmbed).setFields(fields).setColor(0xED4245)],components:[]});
+      const log=interaction.guild.channels.cache.find(ch=>ch.name==="promotion-logs"&&ch.isTextBased());
+      if(log) await log.send({embeds:[new EmbedBuilder().setColor(0xED4245).setTitle("Promotion request rejected").addFields({name:"Request ID",value:requestId},{name:"Member",value:applicant.user.tag+" ("+applicant.id+")"},{name:"Requested rank",value:requestedRank},{name:"Rejected by",value:interaction.user.tag}).setTimestamp()],allowedMentions:{parse:[]}});
+      return interaction.editReply("Rejected the promotion request. No rank was changed.");
+    }
+    return interaction.editReply("Unknown promotion action.");
+  } catch(error) {
+    console.error("Stonehaven promotion review failed:",error);
+    return interaction.editReply("The promotion review failed. Check the bot's role hierarchy and Railway logs.").catch(()=>{});
+  }
+});
+
 client.login(token);
