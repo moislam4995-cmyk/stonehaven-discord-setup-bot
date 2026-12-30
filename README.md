@@ -23,3 +23,14 @@ This is a Node.js / discord.js starter bot for the five Stonehaven servers. It c
 
 ## Mobile note
 You can manage the project from an iPhone browser, but the bot itself needs a Node.js host that stays online. Cloudflare Workers are not suitable for this discord.js Gateway bot.
+
+## Discord management commands
+
+The bot also provides management workflows inside Discord:
+
+- `/stonehaven-promotion-request`: submit a rank request in a private review channel. Vice Chairman of the Board+ can approve or reject it using the message buttons. Approval updates the Discord rank role only; it does not update a Roblox group rank.
+- `/stonehaven-activity-log`: manually record a member's activity minutes, activity type and supporting details in a designated staff activity channel.
+- `/stonehaven-activity-summary`: total the latest 100 bot activity records from the last seven days for one member. This is a recorded-activity summary, not an automatic quota decision.
+- `/stonehaven-staff-record` and `/stonehaven-staff-history`: create and review personnel notes, warnings, recognition and status records in a restricted channel.
+
+Configure and test these commands in private channels before using them for real personnel records. Restrict access to the chosen channels; the bot does not automatically make a selected channel private. Activity minutes are entered by authorised staff and are not independently verified by the bot. Per-rank quota targets have not been configured.
