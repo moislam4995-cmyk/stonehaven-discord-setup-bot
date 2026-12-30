@@ -2377,8 +2377,8 @@ client.on("interactionCreate", async interaction => {
   try {
     await interaction.deferReply({ ephemeral: true });
     const [action, subjectId, reportId] = interaction.customId.split(":");
-    if (!interaction.guild || serverNames[normalizeServerName(interaction.guild.name)] !== "main") {
-      return interaction.editReply("Staff incident reports can only be reviewed in the Stonehaven Main server.");
+    if (!interaction.guild || !serverIds[interaction.guildId] && !serverNames[normalizeServerName(interaction.guild.name)]) {
+      return interaction.editReply("Staff incident reports can only be reviewed in an official Stonehaven server.");
     }
     const reviewer = await interaction.guild.members.fetch(interaction.user.id);
     if (!memberHasRank(reviewer, "Vice Chairman of the Board")) {
