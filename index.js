@@ -133,6 +133,22 @@ const promotionRequestCommand = new SlashCommandBuilder()
   .addStringOption(o => o.setName("evidence").setDescription("Evidence or activity links (optional)").setRequired(false))
   .addChannelOption(o => o.setName("review_channel").setDescription("Private promotion review channel").setRequired(true))
   .setDefaultMemberPermissions(null);
+const activityLogCommand = new SlashCommandBuilder()
+  .setName("stonehaven-activity-log")
+  .setDescription("Record verified staff activity minutes")
+  .addUserOption(o=>o.setName("member").setDescription("Staff member").setRequired(true))
+  .addIntegerOption(o=>o.setName("minutes").setDescription("Verified activity minutes").setMinValue(1).setMaxValue(1440).setRequired(true))
+  .addStringOption(o=>o.setName("activity").setDescription("Activity type").setRequired(true).addChoices({name:"Shift",value:"Shift"},{name:"Training",value:"Training"},{name:"Session",value:"Session"},{name:"Department Work",value:"Department Work"},{name:"Other",value:"Other"}))
+  .addStringOption(o=>o.setName("details").setDescription("What was completed / evidence reference").setRequired(true))
+  .addChannelOption(o=>o.setName("log_channel").setDescription("Private staff activity log channel").setRequired(true))
+  .setDefaultMemberPermissions(null);
+const activitySummaryCommand = new SlashCommandBuilder()
+  .setName("stonehaven-activity-summary")
+  .setDescription("Summarise recorded staff activity over the last seven days")
+  .addUserOption(o=>o.setName("member").setDescription("Staff member to review").setRequired(true))
+  .addChannelOption(o=>o.setName("log_channel").setDescription("Private staff activity log channel").setRequired(true))
+  .setDefaultMemberPermissions(null);
+
 const staffRecordCommand = new SlashCommandBuilder()
   .setName("stonehaven-staff-record")
   .setDescription("Create a confidential staff note, warning, recognition or status record")
@@ -359,6 +375,8 @@ const commandAccess = {
   "stonehaven-event": { all: "Vice Chairman of the Board" },
   "stonehaven-staff-report": { all: "Vice Chairman of the Board" },
   "stonehaven-promotion-request": { main: "Cadet Officer" },
+  "stonehaven-activity-log": { main: "Cadet Officer" },
+  "stonehaven-activity-summary": { main: "Commander" },
   "stonehaven-staff-record": { all: "Vice Chairman of the Board" },
   "stonehaven-staff-history": { all: "Vice Chairman of the Board" },
   "stonehaven-dept-application": { all: "Vice Chairman of the Board" },
@@ -448,7 +466,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), promotionRequestCommand.toJSON(), staffRecordCommand.toJSON(), staffHistoryCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), promotionRequestCommand.toJSON(), activityLogCommand.toJSON(), activitySummaryCommand.toJSON(), staffRecordCommand.toJSON(), staffHistoryCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -693,7 +711,7 @@ client.on("interactionCreate", async interaction => {
     const matches = ranks.filter(rank => rank.toLowerCase().includes(focused)).slice(0, 25);
     return interaction.respond(matches.map(rank => ({ name: rank, value: rank })));
   }
-  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-add-log-channels", "stonehaven-rebuild-sales", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-promotion-request", "stonehaven-staff-record", "stonehaven-staff-history", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-dept-appoint"].includes(interaction.commandName)) return;
+  if (!interaction.isChatInputCommand() || !["stonehaven-order-roles", "stonehaven-setup-roles", "stonehaven-set-rank", "stonehaven-display-main-roles", "stonehaven-setup-channels", "stonehaven-add-log-channels", "stonehaven-rebuild-sales", "stonehaven-founder-reset-server", "stonehaven-remove-user-roles", "stonehaven-admin-access", "stonehaven-channel-permissions", "stonehaven-send-invitation", "stonehaven-publish-formats", "stonehaven-announce", "stonehaven-event", "stonehaven-staff-report", "stonehaven-promotion-request", "stonehaven-activity-log", "stonehaven-activity-summary", "stonehaven-staff-record", "stonehaven-staff-history", "stonehaven-dept-application", "stonehaven-partnership", "investigation-case-create", "stonehaven-log-entry", "moderation-case", "moderation-search", "stonehaven-session-host", "stonehaven-session-update", "stonehaven-session-end", "stonehaven-session-phase", "stonehaven-session-attendance", "stonehaven-session-result", "stonehaven-session-roster", "stonehaven-session-signup", "stonehaven-session-staff", "stonehaven-dept-appoint"].includes(interaction.commandName)) return;
   await interaction.deferReply({ ephemeral: true });
   try {
     if (interaction.commandName === "stonehaven-founder-reset-server") {
@@ -709,6 +727,31 @@ client.on("interactionCreate", async interaction => {
     return interaction.editReply("The bot encountered an error checking your server permissions. Please try again; the error has been logged.");
   }
   try {
+    if (interaction.commandName === "stonehaven-activity-log") {
+      const subject=interaction.options.getUser("member",true), minutes=interaction.options.getInteger("minutes",true);
+      const activity=interaction.options.getString("activity",true), details=interaction.options.getString("details",true).trim();
+      const channel=interaction.options.getChannel("log_channel",true);
+      if(!channel.isTextBased?.()||typeof channel.send!=="function") return interaction.editReply("Choose a text channel for staff activity logs.");
+      if(!details) return interaction.editReply("Activity details cannot be empty.");
+      const recordId="ACT-"+Date.now().toString(36).toUpperCase();
+      const embed=new EmbedBuilder().setColor(0xC9A45C).setTitle("⏱️ STONEHAVEN • STAFF ACTIVITY LOG").setDescription(details.slice(0,3000))
+        .addFields({name:"Record ID",value:recordId,inline:true},{name:"Member",value:subject.tag+" ("+subject.id+")"},{name:"Minutes",value:String(minutes),inline:true},{name:"Activity",value:activity,inline:true},{name:"Recorded by",value:interaction.user.tag+" ("+interaction.user.id+")"}).setTimestamp();
+      const post=await channel.send({embeds:[embed],allowedMentions:{parse:[]}});
+      return interaction.editReply("Recorded **"+minutes+" minutes** for "+subject.tag+". "+post.url);
+    }
+    if (interaction.commandName === "stonehaven-activity-summary") {
+      const subject=interaction.options.getUser("member",true), channel=interaction.options.getChannel("log_channel",true);
+      if(!channel.isTextBased?.()||!channel.messages?.fetch) return interaction.editReply("Choose a text channel containing staff activity logs.");
+      const messages=await channel.messages.fetch({limit:100});
+      const cutoff=Date.now()-7*24*60*60*1000;
+      const records=[...messages.values()].filter(m=>m.author.id===client.user.id&&m.createdTimestamp>=cutoff&&m.embeds.some(e=>e.title?.includes("STAFF ACTIVITY LOG")&&e.fields?.some(f=>f.name==="Member"&&f.value.includes("("+subject.id+")"))));
+      const total=records.reduce((sum,m)=>sum+(Number(m.embeds[0].fields.find(f=>f.name==="Minutes")?.value)||0),0);
+      const breakdown={};
+      for(const m of records){const e=m.embeds[0],kind=e.fields.find(f=>f.name==="Activity")?.value||"Other";breakdown[kind]=(breakdown[kind]||0)+(Number(e.fields.find(f=>f.name==="Minutes")?.value)||0);}
+      const detail=Object.entries(breakdown).map(([kind,value])=>kind+": "+value+" min").join("\n")||"No activity recorded.";
+      return interaction.editReply("**Seven-day activity summary: "+subject.tag+"**\nTotal recorded: **"+total+" minutes** ("+records.length+" entries)\n\n"+detail+"\n\nSource: "+channel.toString()+" • Latest 100 messages checked. This is a recorded-activity summary, not an automatic quota decision.");
+    }
+
     if (interaction.commandName === "stonehaven-promotion-request") {
       const requestedRank = interaction.options.getString("requested_rank", true).trim();
       const reason = interaction.options.getString("reason", true).trim();
