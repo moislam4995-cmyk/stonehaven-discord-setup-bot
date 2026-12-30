@@ -225,6 +225,13 @@ const moderationCaseCommand = new SlashCommandBuilder().setName("moderation-case
   .addChannelOption(o => o.setName("record_channel").setDescription("Restricted moderation-records channel").setRequired(true))
   .addStringOption(o => o.setName("duration").setDescription("Timeout duration such as 30m, 2h or 3d").setRequired(false))
   .addStringOption(o => o.setName("evidence").setDescription("Evidence link or reference").setRequired(false)).setDefaultMemberPermissions(null);
+const moderationAppealCommand = new SlashCommandBuilder()
+  .setName("moderation-appeal")
+  .setDescription("Submit an appeal against a Stonehaven moderation case")
+  .addStringOption(o => o.setName("case_id").setDescription("Your moderation case reference").setRequired(true))
+  .addStringOption(o => o.setName("reason").setDescription("Why you believe the decision should be reviewed").setRequired(true))
+  .addStringOption(o => o.setName("evidence").setDescription("Optional evidence or context").setRequired(false))
+  .setDefaultMemberPermissions(null);
 const moderationSearchCommand = new SlashCommandBuilder().setName("moderation-search").setDescription("Search recent moderation records by member (FA only)")
   .addUserOption(o => o.setName("member").setDescription("Member whose records to find").setRequired(true))
   .addChannelOption(o => o.setName("record_channel").setDescription("Restricted moderation-records channel").setRequired(true)).setDefaultMemberPermissions(null);
@@ -424,6 +431,7 @@ function commandAccessError(interaction) {
   const serverKey = serverIds[interaction.guildId] || serverIds[interaction.guild?.id] || serverNames[normalizeServerName(interaction.guild?.name)];
   if (!serverKey) return "This command can only be used in an official Stonehaven server.";
   if (["stonehaven-session-signup","stonehaven-session-attendance"].includes(interaction.commandName)) return serverKey === "main" ? null : "Session management is only available in the Main server.";
+  if (interaction.commandName === "moderation-appeal") return serverKey === "main" ? null : "Moderation appeals can only be submitted in the Stonehaven Main server.";
 
   // The Discord server owner and the two principals bypass rank and department checks.
   if (interaction.guild?.ownerId === interaction.user.id ||
@@ -466,7 +474,7 @@ function getOrder(key) {
 
 client.once("ready", async () => {
   const rest = new REST({ version: "10" }).setToken(token);
-  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), promotionRequestCommand.toJSON(), activityLogCommand.toJSON(), activitySummaryCommand.toJSON(), staffRecordCommand.toJSON(), staffHistoryCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
+  await rest.put(Routes.applicationCommands(clientId), { body: [command.toJSON(), roleSetupCommand.toJSON(), setRankCommand.toJSON(), displayCommand.toJSON(), channelCommand.toJSON(), addLogChannelsCommand.toJSON(), rebuildSalesCommand.toJSON(), founderResetCommand.toJSON(), removeUserRolesCommand.toJSON(), adminAccessCommand.toJSON(), invitationCommand.toJSON(), publishFormatsCommand.toJSON(), announcementCommand.toJSON(), eventCommand.toJSON(), staffReportCommand.toJSON(), promotionRequestCommand.toJSON(), activityLogCommand.toJSON(), activitySummaryCommand.toJSON(), staffRecordCommand.toJSON(), staffHistoryCommand.toJSON(), applicationCommand.toJSON(), partnershipCommand.toJSON(), investigationCommand.toJSON(), channelPermissionsCommand.toJSON(), logEntryCommand.toJSON(), moderationCaseCommand.toJSON(), moderationSearchCommand.toJSON(), moderationAppealCommand.toJSON(), sessionHostCommand.toJSON(), sessionUpdateCommand.toJSON(), sessionEndCommand.toJSON(), sessionPhaseCommand.toJSON(), sessionAttendanceCommand.toJSON(), sessionResultCommand.toJSON(), sessionRosterCommand.toJSON(), sessionSignupCommand.toJSON(), sessionStaffCommand.toJSON(), departmentAppointmentCommand.toJSON()] });
   console.log(`Stonehaven setup bot online as ${client.user.tag}`);
 });
 
@@ -847,6 +855,28 @@ client.on("interactionCreate", async interaction => {
       await channel.send({embeds:[embed],allowedMentions:{parse:[]}});
       try { await user.send({embeds:[new EmbedBuilder().setColor(0xC9A45C).setTitle("Stonehaven moderation notice").setDescription("A moderation action has been issued in Stonehaven Correctional Facility.").addFields({name:"Action",value:action,inline:true},{name:"Reason",value:reason.slice(0,1024)},{name:"Case ID",value:caseId,inline:true}).setFooter({text:"Contact Facility Administration through the official appeals process."})]}); } catch (_) {}
       return interaction.editReply("Recorded "+action+" for "+user.tag+". Case reference: "+caseId+". Record: "+channel.toString()+".");
+    }
+    if (interaction.commandName === "moderation-appeal") {
+      if (serverNames[normalizeServerName(interaction.guild.name)] !== "main") return interaction.editReply("Appeals can only be submitted in Stonehaven Main.");
+      const caseId = interaction.options.getString("case_id", true).trim().slice(0, 80);
+      const reason = interaction.options.getString("reason", true).trim();
+      const evidence = interaction.options.getString("evidence") || "Not provided";
+      if (reason.length < 20) return interaction.editReply("Please provide at least 20 characters explaining why the case should be reviewed.");
+      const channel = interaction.guild.channels.cache.find(ch => ch.name === "moderation-appeals" && ch.isTextBased() && typeof ch.send === "function");
+      if (!channel) return interaction.editReply("The #moderation-appeals channel was not found. Please contact Stonehaven staff.");
+      const appealId = "SCF-APL-" + Date.now().toString(36).toUpperCase();
+      const embed = new EmbedBuilder().setColor(0xC9A45C).setTitle("⚖️ Stonehaven Moderation Appeal")
+        .setDescription(reason.slice(0, 4000))
+        .addFields({ name: "Appeal ID", value: appealId, inline: true }, { name: "Case ID", value: caseId, inline: true },
+          { name: "Appellant", value: interaction.user.tag + " (" + interaction.user.id + ")" },
+          { name: "Evidence / context", value: evidence.slice(0, 1024) }, { name: "Review status", value: "Pending" })
+        .setFooter({ text: "Confidential • Facility Administration review" }).setTimestamp();
+      const components = [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("stonehaven_appeal_accept:" + interaction.user.id + ":" + appealId).setLabel("Uphold Appeal").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("stonehaven_appeal_deny:" + interaction.user.id + ":" + appealId).setLabel("Reject Appeal").setStyle(ButtonStyle.Danger)
+      )];
+      await channel.send({ embeds: [embed], components, allowedMentions: { parse: [] } });
+      return interaction.editReply("Your appeal **" + appealId + "** has been submitted privately for review. Submission does not automatically remove or change the moderation action.");
     }
     if (interaction.commandName === "moderation-search") {
       const user = interaction.options.getUser("member", true), channel = interaction.options.getChannel("record_channel", true);
@@ -2371,6 +2401,47 @@ client.on("interactionCreate", async interaction => {
   }
 });
 
+
+client.on("interactionCreate", async interaction => {
+  if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_appeal_")) return;
+  try {
+    await interaction.deferReply({ ephemeral: true });
+    const [action, appellantId, appealId] = interaction.customId.split(":");
+    if (!interaction.guild || serverNames[normalizeServerName(interaction.guild.name)] !== "main") {
+      return interaction.editReply("Moderation appeals can only be reviewed in Stonehaven Main.");
+    }
+    const reviewer = await interaction.guild.members.fetch(interaction.user.id);
+    if (!memberHasRank(reviewer, "Prison Inspector")) {
+      return interaction.editReply("Only Prison Inspector+ can review moderation appeals.");
+    }
+    const message = interaction.message, oldEmbed = message.embeds[0];
+    if (!oldEmbed || oldEmbed.title !== "⚖️ Stonehaven Moderation Appeal") return interaction.editReply("This is not a valid Stonehaven moderation appeal.");
+    const fields = (oldEmbed.fields || []).map(field => ({ name: field.name, value: field.value, inline: field.inline }));
+    const status = fields.find(field => field.name === "Review status");
+    if (!status || status.value !== "Pending") return interaction.editReply("This appeal has already been reviewed.");
+    const accepted = action === "stonehaven_appeal_accept";
+    if (!accepted && action !== "stonehaven_appeal_deny") return interaction.editReply("Unknown appeal decision.");
+    status.value = (accepted ? "Appeal upheld" : "Appeal rejected") + " by " + interaction.user.tag + " • " + new Date().toISOString();
+    fields.push({ name: "Decision", value: accepted
+      ? "The appeal was upheld. An authorised Facility Administration member must separately review and carry out any required change to the original moderation action."
+      : "The appeal was rejected. The original moderation action remains unchanged." });
+    await message.edit({ embeds: [EmbedBuilder.from(oldEmbed).setFields(fields).setColor(accepted ? 0x57F287 : 0xED4245)], components: [] });
+    const appellant = await interaction.client.users.fetch(appellantId).catch(() => null);
+    if (appellant) {
+      try {
+        await appellant.send({ embeds: [new EmbedBuilder().setColor(accepted ? 0x57F287 : 0xED4245).setTitle("Stonehaven moderation appeal update")
+          .setDescription("Your appeal **" + appealId + "** has been " + (accepted ? "upheld" : "rejected") + ".")
+          .addFields({ name: "Reviewed by", value: interaction.user.tag }, { name: "Next step", value: accepted
+            ? "Facility Administration will separately review whether the original moderation action needs to be changed."
+            : "The original moderation action remains in place." }).setTimestamp()] });
+      } catch (_) {}
+    }
+    return interaction.editReply("Appeal **" + appealId + "** has been " + (accepted ? "upheld" : "rejected") + ". The decision has been recorded.");
+  } catch (error) {
+    console.error("Stonehaven moderation appeal review failed:", error);
+    return interaction.editReply("The appeal review failed. Check permissions and Railway logs.").catch(() => {});
+  }
+});
 
 client.on("interactionCreate", async interaction => {
   if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_staff_report_")) return;
