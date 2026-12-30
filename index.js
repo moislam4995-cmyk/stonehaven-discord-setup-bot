@@ -1241,6 +1241,15 @@ Join our official Main Server and contact our team to discuss a potential partne
           .addFields(field("Case reference", interaction.options.getString("case_id", true)), field("Subject", subject), field("Case officer", interaction.user), field("Evidence", interaction.options.getString("evidence") || "No evidence attached"), field("Status", "Open • Pending assessment"));
       }
       let components = [];
+      if (interaction.commandName === "stonehaven-staff-report") {
+        const subject = interaction.options.getUser("subject", true);
+        const reportId = "SCF-INC-" + Date.now().toString(36).toUpperCase();
+        embed.addFields(field("Report ID", reportId), field("Review status", "Pending"));
+        components = [new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId("stonehaven_staff_report_approve:" + subject.id + ":" + reportId).setLabel("Close as Substantiated").setStyle(ButtonStyle.Success),
+          new ButtonBuilder().setCustomId("stonehaven_staff_report_reject:" + subject.id + ":" + reportId).setLabel("Close as Unsubstantiated").setStyle(ButtonStyle.Secondary)
+        )];
+      }
       if (interaction.commandName === "stonehaven-dept-application") {
         const applicant = interaction.options.getUser("applicant", true);
         const department = interaction.options.getString("department", true);
@@ -2362,6 +2371,49 @@ client.on("interactionCreate", async interaction => {
   }
 });
 
+
+client.on("interactionCreate", async interaction => {
+  if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_staff_report_")) return;
+  try {
+    await interaction.deferReply({ ephemeral: true });
+    const [action, subjectId, reportId] = interaction.customId.split(":");
+    if (!interaction.guild || serverNames[normalizeServerName(interaction.guild.name)] !== "main") {
+      return interaction.editReply("Staff incident reports can only be reviewed in the Stonehaven Main server.");
+    }
+    const reviewer = await interaction.guild.members.fetch(interaction.user.id);
+    if (!memberHasRank(reviewer, "Vice Chairman of the Board")) {
+      return interaction.editReply("Only Vice Chairman of the Board+ can review staff incident reports.");
+    }
+    const message = interaction.message;
+    const oldEmbed = message.embeds[0];
+    if (!oldEmbed || oldEmbed.title !== "🛡️ Staff Incident Report") {
+      return interaction.editReply("This is not a valid Stonehaven staff incident report.");
+    }
+    const fields = (oldEmbed.fields || []).map(field => ({ name: field.name, value: field.value, inline: field.inline }));
+    const status = fields.find(field => field.name === "Review status");
+    if (!status || status.value !== "Pending") {
+      return interaction.editReply("This incident report has already been reviewed.");
+    }
+    const subject = await interaction.guild.members.fetch(subjectId).catch(() => null);
+    const approved = action === "stonehaven_staff_report_approve";
+    if (!approved && action !== "stonehaven_staff_report_reject") {
+      return interaction.editReply("Unknown staff report review action.");
+    }
+    status.value = (approved ? "Substantiated" : "Unsubstantiated") + " • Reviewed by " + interaction.user.tag + " • " + new Date().toISOString();
+    fields.push({ name: "Review decision", value: approved
+      ? "The report was reviewed and marked substantiated. Any formal warning, restriction or other personnel action must be recorded separately by authorised leadership."
+      : "The report was reviewed and marked unsubstantiated. No disciplinary action was taken through this report." });
+    await message.edit({ embeds: [EmbedBuilder.from(oldEmbed).setFields(fields).setColor(approved ? 0x57F287 : 0x747F8D)], components: [] });
+    const log = interaction.guild.channels.cache.find(channel => channel.name === "staff-report-logs" && channel.isTextBased());
+    if (log) await log.send({ embeds: [new EmbedBuilder().setColor(approved ? 0x57F287 : 0x747F8D).setTitle("Staff incident report reviewed")
+      .addFields({ name: "Report ID", value: reportId || "Unknown" }, { name: "Subject", value: subject ? subject.user.tag + " (" + subject.id + ")" : "<@" + subjectId + ">" },
+        { name: "Decision", value: approved ? "Substantiated" : "Unsubstantiated" }, { name: "Reviewed by", value: interaction.user.tag }).setTimestamp()], allowedMentions: { parse: [] } });
+    return interaction.editReply("Incident report " + reportId + " marked **" + (approved ? "substantiated" : "unsubstantiated") + "**. Any separate disciplinary action must be recorded independently.");
+  } catch (error) {
+    console.error("Stonehaven staff incident report review failed:", error);
+    return interaction.editReply("The incident report review failed. Check bot permissions and Railway logs.").catch(() => {});
+  }
+});
 
 client.on("interactionCreate", async interaction => {
   if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_application_")) return;
