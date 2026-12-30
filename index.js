@@ -1240,7 +1240,18 @@ Join our official Main Server and contact our team to discuss a potential partne
           .setDescription(interaction.options.getString("summary", true).slice(0, 4000))
           .addFields(field("Case reference", interaction.options.getString("case_id", true)), field("Subject", subject), field("Case officer", interaction.user), field("Evidence", interaction.options.getString("evidence") || "No evidence attached"), field("Status", "Open • Pending assessment"));
       }
-      await channel.send({ content: messageContent.trim() || undefined, embeds: [embed], allowedMentions: { parse: interaction.options.getBoolean("ping_here") ? ["here"] : [], roles: role ? [role.id] : [] } });
+      let components = [];
+      if (interaction.commandName === "stonehaven-dept-application") {
+        const applicant = interaction.options.getUser("applicant", true);
+        const department = interaction.options.getString("department", true);
+        const applicationId = "SCF-APP-" + Date.now().toString(36).toUpperCase();
+        embed.addFields(field("Application ID", applicationId), field("Submitted by", interaction.user), field("Review status", "Pending"));
+        components = [new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId("stonehaven_application_approve:" + applicant.id + ":" + encodeURIComponent(department) + ":" + applicationId).setLabel("Approve Application").setStyle(ButtonStyle.Success),
+          new ButtonBuilder().setCustomId("stonehaven_application_reject:" + applicant.id + ":" + encodeURIComponent(department) + ":" + applicationId).setLabel("Reject Application").setStyle(ButtonStyle.Danger)
+        )];
+      }
+      await channel.send({ content: messageContent.trim() || undefined, embeds: [embed], components, allowedMentions: { parse: interaction.options.getBoolean("ping_here") ? ["here"] : [], roles: role ? [role.id] : [] } });
       return interaction.editReply("Published the completed " + interaction.commandName.replace("stonehaven-", "").replaceAll("-", " ") + " in " + channel.toString() + ".");
     }
 
@@ -2348,6 +2359,50 @@ client.on("interactionCreate", async interaction => {
   } catch(error) {
     console.error("Stonehaven promotion review failed:",error);
     return interaction.editReply("The promotion review failed. Check the bot's role hierarchy and Railway logs.").catch(()=>{});
+  }
+});
+
+
+client.on("interactionCreate", async interaction => {
+  if (!interaction.isButton() || !interaction.customId.startsWith("stonehaven_application_")) return;
+  try {
+    await interaction.deferReply({ ephemeral: true });
+    const [action, applicantId, encodedDepartment, applicationId] = interaction.customId.split(":");
+    if (!interaction.guild || serverNames[normalizeServerName(interaction.guild.name)] !== "main") {
+      return interaction.editReply("Department applications can only be reviewed in the Stonehaven Main server.");
+    }
+    const reviewer = await interaction.guild.members.fetch(interaction.user.id);
+    if (!memberHasRank(reviewer, "Vice Chairman of the Board")) {
+      return interaction.editReply("Only Vice Chairman of the Board+ can review department applications.");
+    }
+    const message = interaction.message;
+    const oldEmbed = message.embeds[0];
+    if (!oldEmbed || oldEmbed.title !== "📋 Department Application") {
+      return interaction.editReply("This is not a valid Stonehaven department application.");
+    }
+    const fields = (oldEmbed.fields || []).map(field => ({ name: field.name, value: field.value, inline: field.inline }));
+    const status = fields.find(field => field.name === "Review status");
+    if (!status || status.value !== "Pending") {
+      return interaction.editReply("This application has already been reviewed.");
+    }
+    const applicant = await interaction.guild.members.fetch(applicantId).catch(() => null);
+    const department = decodeURIComponent(encodedDepartment || "");
+    if (action === "stonehaven_application_approve") {
+      status.value = "Approved by " + interaction.user.tag + " • " + new Date().toISOString();
+      fields.push({ name: "Decision", value: "Application approved for " + department + ". Any department role or appointment must be assigned separately by authorised leadership." });
+      await message.edit({ embeds: [EmbedBuilder.from(oldEmbed).setFields(fields).setColor(0x57F287)], components: [] });
+      return interaction.editReply("Approved the department application for " + (applicant ? applicant.user.tag : "<@" + applicantId + ">") + ". Remember to assign any department role separately if appropriate.");
+    }
+    if (action === "stonehaven_application_reject") {
+      status.value = "Rejected by " + interaction.user.tag + " • " + new Date().toISOString();
+      fields.push({ name: "Decision", value: "Application rejected for " + department + ". No department appointment was made." });
+      await message.edit({ embeds: [EmbedBuilder.from(oldEmbed).setFields(fields).setColor(0xED4245)], components: [] });
+      return interaction.editReply("Rejected the department application. No department appointment was made.");
+    }
+    return interaction.editReply("Unknown application review action.");
+  } catch (error) {
+    console.error("Stonehaven department application review failed:", error);
+    return interaction.editReply("The application review failed. Check the bot permissions and Railway logs.").catch(() => {});
   }
 });
 
